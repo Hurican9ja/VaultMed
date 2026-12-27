@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Bell,
+  BellOff,
   Check,
   ChevronRight,
   Copy,
@@ -34,6 +36,14 @@ import { exportFullZipBackup, exportJsonBackup, type BackupProgress } from '../l
 import { DEFAULT_GEMINI_MODEL, FREE_STORAGE_LIMIT_BYTES } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { clearOfflineCache, listPinnedDocs, type PinnedDocMeta } from '../lib/offlineCache';
+import {
+  disableAdminPushNotifications,
+  enableAdminPushNotifications,
+  getExistingPushSubscription,
+  getPushPermission,
+  getPushSupportState,
+  sendTestAdminPush,
+} from '../lib/pushNotifications';
 import { formatBytes } from '../lib/search';
 import { supabase } from '../lib/supabase';
 import { isMissingDeletedAtError } from '../lib/trash';
@@ -47,7 +57,7 @@ interface UsageStats {
 }
 
 export function SettingsPage() {
-  const { user, isAdmin, adminSchemaReady, signOut } = useAuth();
+  const { user, session, isAdmin, adminSchemaReady, signOut } = useAuth();
   const confirm = useConfirm();
   const toast = useToast();
   const {
@@ -79,6 +89,72 @@ export function SettingsPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [addingEmail, setAddingEmail] = useState(false);
+
+  // Admin Web Push notification state (access requests only)
+  const pushSupport = getPushSupportState();
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getPushPermission(),
+  );
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTesting, setPushTesting] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin || pushSupport !== 'supported') return;
+    let active = true;
+    void getExistingPushSubscription().then((sub) => {
+      if (!active) return;
+      setPushEnabled(Boolean(sub));
+      setPushPermission(getPushPermission());
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, pushSupport]);
+
+  const handleTogglePushAlerts = async () => {
+    if (!user?.id || !user.email) return;
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      if (pushEnabled) {
+        await disableAdminPushNotifications();
+        setPushEnabled(false);
+        toast({ message: 'Access request alerts turned off on this device.', tone: 'info' });
+      } else {
+        await enableAdminPushNotifications({ userId: user.id, email: user.email });
+        setPushEnabled(true);
+        setPushPermission(getPushPermission());
+        toast({ message: 'Alerts turned on for this device!', tone: 'success' });
+      }
+    } catch (err) {
+      setPushPermission(getPushPermission());
+      setPushError(
+        toFriendlyErrorMessage(err, 'Could not update notifications on this device.'),
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    if (!session?.access_token) return;
+    setPushTesting(true);
+    setPushError(null);
+    try {
+      const res = await sendTestAdminPush(session.access_token);
+      if (res.pushSentCount > 0) {
+        toast({ message: 'Test alert sent! Check your notifications.', tone: 'success' });
+      } else {
+        setPushError('No active alert device found. Turn alerts off and back on, then try again.');
+      }
+    } catch (err) {
+      setPushError(toFriendlyErrorMessage(err, 'Could not send test alert right now.'));
+    } finally {
+      setPushTesting(false);
+    }
+  };
 
   const loadAllowedEmails = useCallback(async () => {
     if (!isAdmin) return;
@@ -538,6 +614,113 @@ export function SettingsPage() {
               })}
             </div>
           )}
+
+          {/* Admin-Only PWA Push Notifications (Access Requests Only) */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                  {pushEnabled ? (
+                    <Bell className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <BellOff className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Access Request Alerts (This Device)
+                    </h3>
+                    {pushSupport === 'supported' && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          pushEnabled
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : pushPermission === 'denied'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {pushEnabled
+                          ? 'Alerts On'
+                          : pushPermission === 'denied'
+                            ? 'Blocked in browser'
+                            : 'Alerts Off'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Get an instant phone or computer alert whenever a family member taps Request
+                    Access.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {pushSupport === 'unconfigured' && (
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Add free Web Push keys in Netlify Environment Variables to turn on instant alerts.
+              </p>
+            )}
+
+            {pushSupport === 'ios-needs-install' && (
+              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+                On iPhone or iPad, tap <strong>Share → Add to Home Screen</strong> first, then open
+                VaultMed from your Home Screen to turn on alerts.
+              </p>
+            )}
+
+            {pushSupport === 'unsupported' && (
+              <p className="text-xs text-slate-500 leading-relaxed">
+                This browser does not support push alerts.
+              </p>
+            )}
+
+            {pushSupport === 'supported' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void handleTogglePushAlerts()}
+                  className={`min-h-11 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                    pushEnabled
+                      ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      : 'bg-teal-700 text-white hover:bg-teal-800'
+                  }`}
+                >
+                  {pushBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : pushEnabled ? (
+                    <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {pushEnabled ? 'Turn Off' : 'Turn On Alerts'}
+                </button>
+                {pushEnabled && (
+                  <button
+                    type="button"
+                    disabled={pushTesting}
+                    onClick={() => void handleSendTestPush()}
+                    className="min-h-11 px-4 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {pushTesting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    Send Test Alert
+                  </button>
+                )}
+              </div>
+            )}
+
+            {pushError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800">
+                {pushError}
+              </div>
+            )}
+          </div>
         </section>
       )}
 

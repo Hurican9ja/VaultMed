@@ -6,6 +6,11 @@ import {
   isRetryableAuthError,
   parseStoredSupabaseSession,
 } from './authBoot';
+import {
+  detectDeviceLabel,
+  isMissingPushTableError,
+  urlBase64ToUint8Array,
+} from './pushNotifications';
 import { parseExtractedDocumentJson, parseExtractedStripJson } from './aiExtractor';
 import { buildBackupFilePath, buildBackupManifest } from './backup';
 import { buildFollowUpIcs } from './calendar';
@@ -645,5 +650,34 @@ describe('authBoot helpers', () => {
     expect(isRetryableAuthError({ status: 0, message: 'offline' })).toBe(true);
     expect(isRetryableAuthError({ status: 400, message: 'invalid_grant' })).toBe(false);
     expect(isRetryableAuthError(null)).toBe(false);
+  });
+});
+
+describe('pushNotifications helpers', () => {
+  it('converts URL-safe base64 VAPID keys to a Uint8Array', () => {
+    const bytes = urlBase64ToUint8Array('SGVsbG8');
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(Array.from(bytes)).toEqual([72, 101, 108, 108, 111]);
+  });
+
+  it('detects friendly device labels from user agent strings', () => {
+    expect(detectDeviceLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe(
+      'iPhone',
+    );
+    expect(detectDeviceLabel('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)')).toBe('iPad');
+    expect(detectDeviceLabel('Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe('Android Phone');
+    expect(detectDeviceLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Windows PC');
+    expect(detectDeviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')).toBe('Mac');
+    expect(detectDeviceLabel('Mozilla/5.0 (X11; Linux x86_64)')).toBe('Linux PC');
+    expect(detectDeviceLabel('')).toBe('This device');
+  });
+
+  it('detects missing admin_push_subscriptions table errors gracefully', () => {
+    expect(isMissingPushTableError({ code: '42P01' })).toBe(true);
+    expect(isMissingPushTableError({ code: 'PGRST205' })).toBe(true);
+    expect(
+      isMissingPushTableError({ message: 'relation "public.admin_push_subscriptions" missing' }),
+    ).toBe(true);
+    expect(isMissingPushTableError({ code: '42501', message: 'permission denied' })).toBe(false);
   });
 });

@@ -25,6 +25,77 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// Handle Web Push alerts (admin access requests only)
+self.addEventListener('push', (event) => {
+  let title = 'VaultMed: Access Request';
+  let body = 'A family member asked to join VaultMed. Tap to review.';
+  let url = '/settings';
+  let tag = 'vaultmed-access-request';
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json() as {
+        title?: unknown;
+        body?: unknown;
+        url?: unknown;
+        tag?: unknown;
+      };
+      if (typeof parsed.title === 'string' && parsed.title.trim()) {
+        title = parsed.title.trim();
+      }
+      if (typeof parsed.body === 'string' && parsed.body.trim()) {
+        body = parsed.body.trim();
+      }
+      if (typeof parsed.url === 'string' && parsed.url.startsWith('/')) {
+        url = parsed.url;
+      }
+      if (typeof parsed.tag === 'string' && parsed.tag.trim()) {
+        tag = parsed.tag.trim();
+      }
+    } catch {
+      const text = event.data.text();
+      if (text.trim()) body = text.trim();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag,
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data as { url?: unknown } | undefined)?.url;
+  const targetPath = typeof rawUrl === 'string' && rawUrl.startsWith('/') ? rawUrl : '/settings';
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    (async () => {
+      const windowClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      const matching = windowClients.find((client) =>
+        client.url.startsWith(self.location.origin),
+      );
+      if (matching) {
+        await matching.focus();
+        if ('navigate' in matching) {
+          await matching.navigate(targetUrl).catch(() => {});
+        }
+        return;
+      }
+      await self.clients.openWindow(targetUrl);
+    })(),
+  );
+});
+
 // Handle Android Web Share Target POST before navigation/precache routes
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);

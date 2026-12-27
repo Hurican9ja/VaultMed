@@ -19,6 +19,7 @@ Open **SQL Editor** in the Supabase dashboard and execute each file in order:
 3. [`supabase/migrations/0003_phase3_enrichment.sql`](supabase/migrations/0003_phase3_enrichment.sql) — Adds `lab_values`, `follow_up_date`, `ai_summary`, `file_hashes`, `search_documents_v2`, and `search_medicines`.
 4. [`supabase/migrations/0004_admin_and_trash.sql`](supabase/migrations/0004_admin_and_trash.sql) — Adds admin roles (`private.is_admin_user()`), last-admin deletion protection, and 30-day soft-delete Trash (`deleted_at`).
 5. [`supabase/migrations/0005_access_requests.sql`](supabase/migrations/0005_access_requests.sql) — Adds `access_requests` for verified self-service onboarding.
+6. [`supabase/migrations/0006_push_notifications.sql`](supabase/migrations/0006_push_notifications.sql) — Adds `admin_push_subscriptions` with admin-only RLS for optional Web Push alerts when someone requests access.
 
 Insert the initial admin account using a lowercase email address:
 
@@ -77,6 +78,20 @@ Client-side route fallback is provided by `public/_redirects`.
 - `RESEND_API_KEY` — [Resend](https://resend.com) API key (free tier: 100 emails/day) to enable email alerts for new access requests.
 - `ADMIN_NOTIFY_EMAIL` — Destination email address for access-request alerts.
 - `RESEND_FROM_EMAIL` — Sender address override (defaults to `VaultMed <onboarding@resend.dev>`).
+
+### Optional Admin PWA Push Notifications ($0 Web Push / VAPID)
+To receive instant phone or desktop notifications when a family member taps **Request Access** (requires migration `0006_push_notifications.sql`):
+
+1. Generate a one-time VAPID keypair locally:
+   ```bash
+   node -e "import('web-push').then(m => console.log(m.generateVAPIDKeys()))"
+   ```
+2. Add these environment variables in **Netlify → Site configuration → Environment variables**:
+   - `VITE_VAPID_PUBLIC_KEY` — Generated public key (safe for frontend builds).
+   - `VAPID_PRIVATE_KEY` — Generated private key (**server-side only**, mark as secret).
+   - `VAPID_SUBJECT` — Contact URI such as `mailto:admin@example.com`.
+   - `SUPABASE_SERVICE_ROLE_KEY` — Supabase `service_role` key from **Project Settings → API** (**server-side only**, mark as secret; never use a `VITE_` prefix).
+3. Redeploy Netlify, open **Settings → Who Can Use VaultMed → Access Request Alerts**, tap **Turn On Alerts**, and tap **Send Test Alert**. On iPhone and iPad (iOS 16.4+), install VaultMed to the Home Screen first (**Share → Add to Home Screen**).
 
 ## 6. Keep-Alive Workflow (Prevent 7-Day Pause)
 Supabase Free projects pause after 7 days of inactivity. In GitHub, open **Settings → Secrets and variables → Actions** and add:

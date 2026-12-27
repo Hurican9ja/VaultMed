@@ -123,8 +123,11 @@ export async function submitAccessRequest(params: {
         }),
       });
       if (notifyRes.ok) {
-        const body = (await notifyRes.json().catch(() => ({}))) as { emailSent?: boolean };
-        if (body.emailSent) {
+        const body = (await notifyRes.json().catch(() => ({}))) as {
+          emailSent?: boolean;
+          pushSentCount?: number;
+        };
+        if (body.emailSent || (body.pushSentCount ?? 0) > 0) {
           const stamp = new Date().toISOString();
           await supabase
             .from('access_requests')
