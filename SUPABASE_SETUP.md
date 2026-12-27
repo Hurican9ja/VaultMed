@@ -65,15 +65,15 @@ VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key
 ```
 
 ## 5. Deploy to Static Hosting
-Deploy the repository to **Netlify** (required only if using the optional Resend email function), **Vercel**, or **Cloudflare Pages**:
+Deploy the repository to **Vercel (recommended, free Hobby tier)** or **Netlify**:
 
 - **Build command:** `npm run build`
 - **Publish / Output directory:** `dist`
 - **Required environment variables:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
 
-Client-side route fallback is provided by `public/_redirects`.
+SPA route fallback and cache headers are configured in [`vercel.json`](vercel.json) (Vercel) and [`netlify.toml`](netlify.toml) + `public/_redirects` (Netlify). Both platforms expose the serverless notification handler at `/api/notify-access-request`.
 
-### Optional Netlify Environment Variables
+### Optional Hosting Environment Variables
 - `VITE_GEMINI_API_KEY` — Build-time Google Gemini API key for AI metadata extraction. All `VITE_` variables are bundled into client code; for billed keys, proxy requests through a serverless function.
 - `RESEND_API_KEY` — [Resend](https://resend.com) API key (free tier: 100 emails/day) to enable email alerts for new access requests.
 - `ADMIN_NOTIFY_EMAIL` — Destination email address for access-request alerts.
@@ -86,12 +86,12 @@ To receive instant phone or desktop notifications when a family member taps **Re
    ```bash
    node -e "import('web-push').then(m => console.log(m.generateVAPIDKeys()))"
    ```
-2. Add these environment variables in **Netlify → Site configuration → Environment variables**:
+2. Add these environment variables in **Vercel → Settings → Environment Variables** (or **Netlify → Site configuration → Environment variables**):
    - `VITE_VAPID_PUBLIC_KEY` — Generated public key (safe for frontend builds).
    - `VAPID_PRIVATE_KEY` — Generated private key (**server-side only**, mark as secret).
    - `VAPID_SUBJECT` — Contact URI such as `mailto:admin@example.com`.
    - `SUPABASE_SERVICE_ROLE_KEY` — Supabase `service_role` key from **Project Settings → API** (**server-side only**, mark as secret; never use a `VITE_` prefix).
-3. Redeploy Netlify, open **Settings → Who Can Use VaultMed → Access Request Alerts**, tap **Turn On Alerts**, and tap **Send Test Alert**. On iPhone and iPad (iOS 16.4+), install VaultMed to the Home Screen first (**Share → Add to Home Screen**).
+3. Redeploy, open **Settings → Who Can Use VaultMed → Access Request Alerts**, tap **Turn On Alerts**, and tap **Send Test Alert**. On iPhone and iPad (iOS 16.4+), install VaultMed to the Home Screen first (**Share → Add to Home Screen**).
 
 ## 6. Keep-Alive Workflow (Prevent 7-Day Pause)
 Supabase Free projects pause after 7 days of inactivity. In GitHub, open **Settings → Secrets and variables → Actions** and add:

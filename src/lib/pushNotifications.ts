@@ -156,7 +156,7 @@ export async function disableAdminPushNotifications(): Promise<void> {
 }
 
 export async function sendTestAdminPush(accessToken: string): Promise<{ pushSentCount: number }> {
-  const res = await fetch('/.netlify/functions/notify-access-request', {
+  const res = await fetch('/api/notify-access-request', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -659,7 +659,8 @@ export function SettingsPage() {
 
             {pushSupport === 'unconfigured' && (
               <p className="text-xs text-slate-500 leading-relaxed">
-                Add free Web Push keys in Netlify Environment Variables to turn on instant alerts.
+                Add free Web Push keys in your hosting Environment Variables (Vercel or Netlify) to
+                turn on instant alerts.
               </p>
             )}
 

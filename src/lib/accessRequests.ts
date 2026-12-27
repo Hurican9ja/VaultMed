@@ -110,7 +110,7 @@ export async function submitAccessRequest(params: {
   const canNotify = !lastMs || Date.now() - lastMs > NOTIFY_COOLDOWN_MS;
   if (canNotify && params.accessToken && typeof fetch === 'function') {
     try {
-      const notifyRes = await fetch('/.netlify/functions/notify-access-request', {
+      const notifyRes = await fetch('/api/notify-access-request', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

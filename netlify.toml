@@ -6,6 +6,11 @@
 [build.environment]
   NODE_VERSION = "20"
 
+[[redirects]]
+  from = "/api/notify-access-request"
+  to = "/.netlify/functions/notify-access-request"
+  status = 200
+
 [[headers]]
   for = "/index.html"
   [headers.values]
