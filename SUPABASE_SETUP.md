@@ -1,0 +1,87 @@
+# Supabase Setup Guide
+
+This guide covers configuring a free-tier ($0/month, no credit card required) Supabase backend for VaultMed.
+
+## 1. Create a Supabase Project
+1. Create a new **Free** project at [supabase.com](https://supabase.com).
+2. Select a region closest to the intended users (for example, `ap-south-1` for India).
+3. From **Project Settings → API**, copy:
+   - **Project URL**
+   - **Publishable / Anon Key**
+   
+   Never place the `service_role` or secret key in frontend environment variables.
+
+## 2. Run SQL Migrations
+Open **SQL Editor** in the Supabase dashboard and execute each file in order:
+
+1. [`supabase/migrations/0001_phase1_init.sql`](supabase/migrations/0001_phase1_init.sql) — Creates `allowed_emails`, `members`, `documents`, full-text search indexes, the private `medical-docs` Storage bucket, and RLS policies.
+2. [`supabase/migrations/0002_phase2_medicines.sql`](supabase/migrations/0002_phase2_medicines.sql) — Creates the `medicines` table and RLS policies.
+3. [`supabase/migrations/0003_phase3_enrichment.sql`](supabase/migrations/0003_phase3_enrichment.sql) — Adds `lab_values`, `follow_up_date`, `ai_summary`, `file_hashes`, `search_documents_v2`, and `search_medicines`.
+4. [`supabase/migrations/0004_admin_and_trash.sql`](supabase/migrations/0004_admin_and_trash.sql) — Adds admin roles (`private.is_admin_user()`), last-admin deletion protection, and 30-day soft-delete Trash (`deleted_at`).
+5. [`supabase/migrations/0005_access_requests.sql`](supabase/migrations/0005_access_requests.sql) — Adds `access_requests` for verified self-service onboarding.
+
+Insert the initial admin account using a lowercase email address:
+
+```sql
+insert into public.allowed_emails (email, label, role)
+values ('your.email@gmail.com', 'Admin', 'admin')
+on conflict (email) do update
+  set role = 'admin',
+      label = coalesce(public.allowed_emails.label, 'Admin');
+```
+
+After signing in as admin, additional family members can be added, approved, or removed directly inside **Settings → Who Can Use VaultMed**.
+
+Any email not present in `allowed_emails` is blocked by Postgres Row Level Security and Storage policies and sees the **Request Access** screen instead of application data.
+
+## 3. Configure Authentication
+Open **Authentication → URL Configuration**:
+- Set **Site URL** to the deployed HTTPS origin (for example, `https://your-site.netlify.app`).
+- Add both of the following to **Redirect URLs**:
+  - `http://localhost:5173`
+  - `https://your-site.netlify.app`
+
+Open **Authentication → Providers**:
+- **Email:** Enabled by default. Keep **Confirm email** turned on.
+- **Google (recommended):**
+  1. Create an **OAuth 2.0 Web Client** in [Google Cloud Console](https://console.cloud.google.com/).
+  2. Copy the **Callback URL** from Supabase (**Authentication → Providers → Google**) into Google Cloud's **Authorized redirect URIs**.
+  3. Paste the **Client ID** and **Client Secret** into Supabase and enable the provider.
+- **Anonymous sign-ins:** Keep disabled.
+
+## 4. Configure Local Environment
+Copy `.env.example` to `.env`:
+
+```bash
+cp .env.example .env
+```
+
+Set the required values:
+
+```env
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key
+```
+
+## 5. Deploy to Static Hosting
+Deploy the repository to **Netlify** (required only if using the optional Resend email function), **Vercel**, or **Cloudflare Pages**:
+
+- **Build command:** `npm run build`
+- **Publish / Output directory:** `dist`
+- **Required environment variables:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+
+Client-side route fallback is provided by `public/_redirects`.
+
+### Optional Netlify Environment Variables
+- `VITE_GEMINI_API_KEY` — Build-time Google Gemini API key for AI metadata extraction. All `VITE_` variables are bundled into client code; for billed keys, proxy requests through a serverless function.
+- `RESEND_API_KEY` — [Resend](https://resend.com) API key (free tier: 100 emails/day) to enable email alerts for new access requests.
+- `ADMIN_NOTIFY_EMAIL` — Destination email address for access-request alerts.
+- `RESEND_FROM_EMAIL` — Sender address override (defaults to `VaultMed <onboarding@resend.dev>`).
+
+## 6. Keep-Alive Workflow (Prevent 7-Day Pause)
+Supabase Free projects pause after 7 days of inactivity. In GitHub, open **Settings → Secrets and variables → Actions** and add:
+
+- `SUPABASE_URL` — `https://your-project-ref.supabase.co`
+- `SUPABASE_ANON_KEY` — Publishable / Anon Key
+
+The scheduled workflow in [`.github/workflows/keep-supabase-awake.yml`](.github/workflows/keep-supabase-awake.yml) sends a lightweight GET request to `/auth/v1/health` every 5 days without reading or modifying database records.

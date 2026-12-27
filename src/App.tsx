@@ -1,0 +1,80 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { AppShell } from './components/AppShell';
+import { AuthGate } from './components/AuthGate';
+import { ConfirmProvider } from './components/ConfirmDialog';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/ToastProvider';
+import { AuthProvider } from './context/AuthContext';
+import { VaultCacheProvider } from './context/VaultCacheContext';
+import { VaultHomePage } from './pages/VaultHomePage';
+
+// Lazy-load secondary routes for a lean, fast initial PWA bundle
+const UploadPage = lazy(() => import('./pages/UploadPage').then((m) => ({ default: m.UploadPage })));
+const MedicinesPage = lazy(() =>
+  import('./pages/MedicinesPage').then((m) => ({ default: m.MedicinesPage })),
+);
+const DocumentDetailPage = lazy(() =>
+  import('./pages/DocumentDetailPage').then((m) => ({ default: m.DocumentDetailPage })),
+);
+const MembersPage = lazy(() =>
+  import('./pages/MembersPage').then((m) => ({ default: m.MembersPage })),
+);
+const MemberDetailPage = lazy(() =>
+  import('./pages/MemberDetailPage').then((m) => ({ default: m.MemberDetailPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const TrashPage = lazy(() =>
+  import('./pages/TrashPage').then((m) => ({ default: m.TrashPage })),
+);
+const HelpPage = lazy(() =>
+  import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="py-16 flex flex-col items-center gap-2 text-slate-500">
+      <Loader2 className="w-6 h-6 animate-spin text-teal-700" />
+      <span className="text-xs">Loading…</span>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <ToastProvider>
+          <ConfirmProvider>
+            <AuthGate>
+              <VaultCacheProvider>
+                <BrowserRouter>
+                  <AppShell>
+                    <Suspense fallback={<RouteFallback />}>
+                      <Routes>
+                        <Route path="/" element={<VaultHomePage />} />
+                        <Route path="/upload" element={<UploadPage />} />
+                        <Route path="/medicines" element={<MedicinesPage />} />
+                        <Route path="/documents/:id" element={<DocumentDetailPage />} />
+                        <Route path="/documents/:id/edit" element={<UploadPage />} />
+                        <Route path="/members" element={<MembersPage />} />
+                        <Route path="/members/:id" element={<MemberDetailPage />} />
+                        <Route path="/trash" element={<TrashPage />} />
+                        <Route path="/help" element={<HelpPage />} />
+                        <Route path="/settings" element={<SettingsPage />} />
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                      </Routes>
+                    </Suspense>
+                  </AppShell>
+                </BrowserRouter>
+              </VaultCacheProvider>
+            </AuthGate>
+          </ConfirmProvider>
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
+  );
+}

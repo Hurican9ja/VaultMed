@@ -1,0 +1,585 @@
+import { describe, expect, it } from 'vitest';
+import { buildWhatsAppRequestUrl } from './accessRequests';
+import { parseExtractedDocumentJson, parseExtractedStripJson } from './aiExtractor';
+import { buildBackupFilePath, buildBackupManifest } from './backup';
+import { buildFollowUpIcs } from './calendar';
+import { buildGoogleFontCssUrl, sanitizeFontFamily } from './fonts';
+import { toFriendlyErrorMessage } from './friendlyErrors';
+import { computeScaledDimensions } from './imageCompress';
+import { matchMemberFromName, normalizePersonName } from './memberMatch';
+import { extractLabTrends, canonicalizeLabTestName, parseNaturalQuery } from './queryEngine';
+import {
+  formatBytes,
+  groupDocumentsByMonth,
+  sanitizeFilename,
+  sanitizeSlug,
+  tokenizeSearchQuery,
+} from './search';
+import { buildDocumentShareText, buildDoctorSummaryText, buildReadableDownloadName } from './share';
+import { extractErrorMessage, generateUuid, inferCanonicalMimeType } from './storage';
+import {
+  DEFAULT_DARK_THEME_ID,
+  DEFAULT_LIGHT_THEME_ID,
+  THEME_PRESETS,
+  getThemePresetById,
+} from './themePalettes';
+import { getTrashDaysLeft } from './trash';
+import type { DocumentRecord, Member, SearchDocumentRow } from './types';
+import { parseVaultQaJson } from './vaultQa';
+import {
+  dedupeTagsCaseInsensitive,
+  documentFormSchema,
+  medicineFormSchema,
+  medicineTagSchema,
+  memberFormSchema,
+} from './validation';
+
+describe('tokenizeSearchQuery', () => {
+  it('strips connector stopwords from natural medical queries', () => {
+    expect(tokenizeSearchQuery('HbA1c of Rohan')).toEqual(['hba1c', 'rohan']);
+    expect(tokenizeSearchQuery('Prescription for Papa by Dr Verma')).toEqual([
+      'prescription',
+      'papa',
+      'dr',
+      'verma',
+    ]);
+  });
+
+  it('falls back to raw tokens if query contains only stopwords', () => {
+    expect(tokenizeSearchQuery('of the')).toEqual(['of', 'the']);
+  });
+});
+
+describe('sanitization & formatting', () => {
+  it('creates clean URL/path slugs and preserves file extensions', () => {
+    expect(sanitizeSlug('Rohan Sharma!')).toBe('rohan-sharma');
+    expect(sanitizeFilename('Lab Report (HbA1c) #1.PDF')).toBe('lab-report-hba1c-1.pdf');
+    expect(sanitizeFilename('...')).toBe('file');
+  });
+
+  it('formats byte sizes cleanly', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(2 * 1024 * 1024)).toBe('2.00 MB');
+  });
+});
+
+describe('computeScaledDimensions', () => {
+  it('does not upscale smaller images', () => {
+    expect(computeScaledDimensions(1000, 800, 1600)).toEqual({ width: 1000, height: 800 });
+  });
+
+  it('scales landscape and portrait images proportionally to maxDimension', () => {
+    expect(computeScaledDimensions(4000, 3000, 1600)).toEqual({ width: 1600, height: 1200 });
+    expect(computeScaledDimensions(3000, 4000, 1600)).toEqual({ width: 1200, height: 1600 });
+  });
+});
+
+describe('validation schemas', () => {
+  it('deduplicates tags case-insensitively while preserving first casing', () => {
+    expect(dedupeTagsCaseInsensitive(['HbA1c', ' hba1c ', 'FBS', 'fbs'])).toEqual(['HbA1c', 'FBS']);
+  });
+
+  it('validates member form and medicine tags', () => {
+    expect(
+      memberFormSchema.safeParse({
+        full_name: 'Rohan Sharma',
+        aliases: ['Papa', 'Dad'],
+        conditions: ['Diabetes', 'BP'],
+        notes: null,
+      }).success,
+    ).toBe(true);
+
+    expect(medicineTagSchema.safeParse({ name: 'Metformin', source: 'printed' }).success).toBe(true);
+    expect(medicineTagSchema.safeParse({ name: '', source: 'handwritten' }).success).toBe(false);
+    expect(medicineTagSchema.safeParse({ name: 'Drop', source: 'guessed' }).success).toBe(false);
+  });
+
+  it('validates document form payload', () => {
+    const valid = documentFormSchema.safeParse({
+      member_id: '550e8400-e29b-41d4-a716-446655440000',
+      doc_type: 'lab',
+      doc_date: '2026-12-27',
+      condition_tags: ['Diabetes'],
+      test_tags: ['HbA1c'],
+      medicine_tags: [{ name: 'Glimepiride', source: 'handwritten' }],
+      readability: 'partial_handwriting',
+      note: 'Quarterly blood work',
+    });
+    expect(valid.success).toBe(true);
+
+    const invalidDate = documentFormSchema.safeParse({
+      member_id: '550e8400-e29b-41d4-a716-446655440000',
+      doc_type: 'lab',
+      doc_date: '27-12-2026',
+      condition_tags: [],
+      test_tags: [],
+      medicine_tags: [],
+      readability: 'full',
+    });
+    expect(invalidDate.success).toBe(false);
+  });
+});
+
+describe('backup builders', () => {
+  const member: Member = {
+    id: 'm1',
+    full_name: 'Rohan Sharma',
+    aliases: ['Papa'],
+    conditions: ['Diabetes'],
+    notes: null,
+    created_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  const doc: DocumentRecord = {
+    id: '12345678-abcd-efgh-ijkl-1234567890ab',
+    member_id: 'm1',
+    doc_type: 'lab',
+    doc_date: '2026-12-20',
+    patient_name_raw: null,
+    doctor_name: 'Dr. A. Verma',
+    clinic_name: 'Apollo Diagnostics',
+    location: 'Mumbai',
+    condition_tags: ['Diabetes'],
+    test_tags: ['HbA1c'],
+    medicine_tags: [],
+    readability: 'full',
+    note: null,
+    files: [
+      {
+        path: 'm1/doc/01_abc.pdf',
+        mime_type: 'application/pdf',
+        original_name: 'HbA1c Report.pdf',
+        size_bytes: 120000,
+        page_order: 0,
+      },
+    ],
+    created_at: '2026-12-20T00:00:00Z',
+    updated_at: '2026-12-20T00:00:00Z',
+  };
+
+  it('builds manifest counts accurately', () => {
+    const manifest = buildBackupManifest([member], [doc], '2026-12-27T00:00:00Z');
+    expect(manifest.counts).toEqual({ members: 1, documents: 1, medicines: 0, files: 1 });
+    expect(manifest.schema_version).toBe(3);
+    expect(manifest.exported_at).toBe('2026-12-27T00:00:00Z');
+  });
+
+  it('builds organized ZIP archive paths', () => {
+    expect(buildBackupFilePath('Rohan Sharma', doc, 0, 'HbA1c Report.pdf')).toBe(
+      'files/rohan-sharma/2026-12-20_lab_12345678/01_hba1c-report.pdf',
+    );
+  });
+});
+
+describe('Phase 2: AI extraction parsers & medicine schema', () => {
+  it('parses fenced Gemini document metadata safely and normalizes tags', () => {
+    const raw = [
+      '```json',
+      JSON.stringify({
+        doc_type: 'prescription',
+        doc_date: '2026-12-15',
+        doctor_name: 'Dr. A. Verma',
+        clinic_name: 'Eye Care Clinic',
+        condition_tags: ['Eyes', 'eyes', 'Retina'],
+        test_tags: ['OCT'],
+        medicine_tags: [
+          { name: 'Refresh Tears', source: 'printed' },
+          { name: 'Moxiflox', source: 'handwritten' },
+          { name: '', source: 'printed' },
+        ],
+        readability: 'partial_handwriting',
+      }),
+      '```',
+    ].join('\n');
+
+    const parsed = parseExtractedDocumentJson(raw);
+    expect(parsed.doc_type).toBe('prescription');
+    expect(parsed.doc_date).toBe('2026-12-15');
+    expect(parsed.condition_tags).toEqual(['Eyes', 'Retina']);
+    expect(parsed.medicine_tags).toEqual([
+      { name: 'Refresh Tears', source: 'printed' },
+      { name: 'Moxiflox', source: 'handwritten' },
+    ]);
+  });
+
+  it('parses printed medicine strip metadata without timing or food guesses', () => {
+    const parsed = parseExtractedStripJson(
+      JSON.stringify({
+        brand_name: 'Glycomet-GP 1',
+        generic_salt: 'Glimepiride + Metformin',
+        strength: '1mg/500mg',
+        form: 'tablet',
+        timing: ['morning'], // should be ignored
+      }),
+    );
+    expect(parsed).toEqual({
+      brand_name: 'Glycomet-GP 1',
+      generic_salt: 'Glimepiride + Metformin',
+      strength: '1mg/500mg',
+      form: 'tablet',
+    });
+  });
+
+  it('validates medicineFormSchema', () => {
+    expect(
+      medicineFormSchema.safeParse({
+        member_id: '550e8400-e29b-41d4-a716-446655440000',
+        brand_name: 'Refresh Tears',
+        generic_salt: 'Carboxymethylcellulose',
+        strength: '0.5%',
+        form: 'eye_drop',
+        condition_tag: 'Eyes',
+        timing: ['morning', 'night'],
+        food_note: 'none',
+        active: true,
+        source_doc_id: null,
+        notes: 'Both eyes',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      medicineFormSchema.safeParse({
+        member_id: '550e8400-e29b-41d4-a716-446655440000',
+        brand_name: '',
+        form: 'tablet',
+        timing: [],
+        food_note: 'none',
+        active: true,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('clamps overly long AI-extracted condition_tags and test_tags', () => {
+    const longCondition = 'c'.repeat(60);
+    const longTest = 't'.repeat(80);
+    const parsed = parseExtractedDocumentJson(
+      JSON.stringify({
+        condition_tags: [longCondition],
+        test_tags: [longTest],
+      }),
+    );
+    expect(parsed.condition_tags?.[0]?.length).toBe(40);
+    expect(parsed.test_tags?.[0]?.length).toBe(60);
+  });
+});
+
+describe('storage helpers', () => {
+  it('normalizes and infers canonical MIME types for Supabase Storage', () => {
+    expect(inferCanonicalMimeType({ name: 'scan.jpg', type: 'image/jpg' })).toBe('image/jpeg');
+    expect(inferCanonicalMimeType({ name: 'report.PDF', type: '' })).toBe('application/pdf');
+    expect(inferCanonicalMimeType({ name: 'rx.webp', type: '' })).toBe('image/webp');
+    expect(inferCanonicalMimeType({ name: 'photo.png', type: 'application/octet-stream' })).toBe(
+      'image/png',
+    );
+  });
+
+  it('extracts readable messages from Errors and Supabase-style objects', () => {
+    expect(extractErrorMessage(new Error('Network down'), 'fallback')).toBe('Network down');
+    expect(
+      extractErrorMessage(
+        { message: 'new row violates row-level security policy', details: 'table documents' },
+        'fallback',
+      ),
+    ).toBe('new row violates row-level security policy (table documents)');
+    expect(extractErrorMessage({}, 'fallback')).toBe('fallback');
+  });
+
+  it('generates valid UUID v4 values', () => {
+    const id = generateUuid();
+    expect(id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+  });
+});
+
+describe('Phase 3+: fuzzy member match, query engine, trends, calendar & grounded QA', () => {
+  const family: Member[] = [
+    {
+      id: 'm-papa',
+      full_name: 'Rohan Sharma',
+      aliases: ['Papa', 'Dad'],
+      conditions: ['Diabetes', 'Eyes'],
+      notes: null,
+      created_by: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+      id: 'm-mom',
+      full_name: 'Meera Sharma',
+      aliases: ['Mom', 'Maa'],
+      conditions: ['BP'],
+      notes: null,
+      created_by: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+  ];
+
+  it('normalizes honorifics/age markers and fuzzy-matches family members', () => {
+    expect(normalizePersonName('MR. ROHAN SHARMA (62Y/M)')).toBe('rohan sharma');
+    expect(matchMemberFromName('MR. ROHAN SHARMA (62/M)', family)?.id).toBe('m-papa');
+    expect(matchMemberFromName('Smt. Meera Sharma', family)?.id).toBe('m-mom');
+    expect(matchMemberFromName('Papa', family)?.id).toBe('m-papa');
+    // Ambiguous surname-only should return null
+    expect(matchMemberFromName('Sharma', family)).toBeNull();
+  });
+
+  it('expands indirect natural queries into synonym groups & intents', () => {
+    const sugarQ = parseNaturalQuery("Papa's latest sugar report", family);
+    expect(sugarQ.inferredMemberId).toBe('m-papa');
+    expect(sugarQ.wantsLatest).toBe(true);
+    expect(sugarQ.queryGroups.some((g) => g.includes('hba1c') && g.includes('diabetes'))).toBe(true);
+
+    const eyeQ = parseNaturalQuery('what eye drops is Mom using?', family);
+    expect(eyeQ.inferredMemberId).toBe('m-mom');
+    expect(eyeQ.wantsMedicines).toBe(true);
+    expect(eyeQ.isNaturalQuestion).toBe(true);
+    expect(eyeQ.queryGroups.some((g) => g.includes('oct') && g.includes('retina'))).toBe(true);
+
+    const followUpQ = parseNaturalQuery('follow-up', family);
+    expect(followUpQ.wantsFollowUps).toBe(true);
+  });
+
+  it('parses Phase 3 lab_values, follow_up_date, and ai_summary', () => {
+    const parsed = parseExtractedDocumentJson(
+      JSON.stringify({
+        doc_type: 'lab',
+        doc_date: '2026-12-20',
+        follow_up_date: '2027-03-20',
+        ai_summary: 'Printed diabetes lab panel showing HbA1c and FBS.',
+        lab_values: [
+          { test: 'HbA1c', value: '7.1', unit: '%', ref_range: '4.0-5.6', flag: 'high' },
+          { test: 'FBS', value: '112', unit: 'mg/dL', flag: 'normal' },
+        ],
+      }),
+    );
+    expect(parsed.follow_up_date).toBe('2027-03-20');
+    expect(parsed.ai_summary).toContain('diabetes lab panel');
+    expect(parsed.lab_values).toHaveLength(2);
+    expect(parsed.lab_values?.[0]?.flag).toBe('high');
+  });
+
+  it('extracts multi-point numeric lab trends sorted oldest to newest', () => {
+    const base: SearchDocumentRow = {
+      id: 'd1',
+      member_id: 'm-papa',
+      member_name: 'Rohan Sharma',
+      member_aliases: ['Papa'],
+      doc_type: 'lab',
+      doc_date: '2026-09-01',
+      patient_name_raw: null,
+      doctor_name: null,
+      clinic_name: 'Apollo',
+      location: null,
+      condition_tags: ['Diabetes'],
+      test_tags: ['HbA1c'],
+      medicine_tags: [],
+      readability: 'full',
+      note: null,
+      files: [],
+      lab_values: [{ test: 'HbA1c', value: '7.4', unit: '%', flag: 'high' }],
+      created_at: '2026-09-01T00:00:00Z',
+      updated_at: '2026-09-01T00:00:00Z',
+    };
+    const newer: SearchDocumentRow = {
+      ...base,
+      id: 'd2',
+      doc_date: '2026-12-20',
+      lab_values: [{ test: 'HbA1c', value: '6.8', unit: '%', flag: 'high' }],
+    };
+    const trends = extractLabTrends([newer, base]);
+    expect(trends).toHaveLength(1);
+    expect(trends[0]?.points.map((p) => p.valueNum)).toEqual([7.4, 6.8]);
+  });
+
+  it('generates RFC 5545 follow-up .ics event with next-day DTEND', () => {
+    const ics = buildFollowUpIcs({
+      title: 'Papa — Eye Follow-up',
+      date: '2027-03-31',
+      location: 'Eye Care Clinic',
+      uid: 'test-uid',
+    });
+    expect(ics).toContain('BEGIN:VEVENT');
+    expect(ics).toContain('DTSTART;VALUE=DATE:20270331');
+    expect(ics).toContain('DTEND;VALUE=DATE:20270401');
+    expect(ics).toContain('SUMMARY:Papa — Eye Follow-up');
+  });
+
+  it('strips hallucinated citations in parseVaultQaJson', () => {
+    const qa = parseVaultQaJson(
+      JSON.stringify({
+        answer: 'Latest HbA1c was 6.8% on 20 Dec 2026.',
+        citations: [
+          { type: 'document', id: 'real-doc', label: 'HbA1c · 20 Dec 2026' },
+          { type: 'document', id: 'fake-doc', label: 'Invented Doc' },
+        ],
+      }),
+      new Set(['real-doc']),
+      new Set(),
+    );
+    expect(qa.citations).toEqual([
+      { type: 'document', id: 'real-doc', label: 'HbA1c · 20 Dec 2026' },
+    ]);
+  });
+
+  it('canonicalizes varied Indian lab test names for trend merging', () => {
+    expect(canonicalizeLabTestName('Glycosylated Hemoglobin (HbA1C - HPLC)').key).toBe('hba1c');
+    expect(canonicalizeLabTestName('Fasting Blood Sugar').key).toBe('fbs');
+    expect(canonicalizeLabTestName('Serum Creatinine').key).toBe('creatinine');
+    expect(canonicalizeLabTestName('25-OH Vitamin D3').key).toBe('vitamin_d');
+    expect(canonicalizeLabTestName('Custom Panel X').label).toBe('Custom Panel X');
+  });
+
+  it('builds readable share download names and WhatsApp-ready summaries', () => {
+    const name = buildReadableDownloadName(
+      { doc_date: '2026-12-20', doc_type: 'lab' },
+      'Rohan Sharma',
+      {
+        path: 'p',
+        mime_type: 'application/pdf',
+        original_name: 'IMG_991.PDF',
+        size_bytes: 1000,
+        page_order: 0,
+      },
+      0,
+    );
+    expect(name).toBe('2026-12-20_rohan-sharma_lab_p1.pdf');
+
+    const docSummary = buildDocumentShareText(
+      [
+        {
+          id: 'd1',
+          member_id: 'm-papa',
+          doc_type: 'lab',
+          doc_date: '2026-12-20',
+          patient_name_raw: null,
+          doctor_name: 'Dr. Sahu',
+          clinic_name: 'Apollo',
+          location: null,
+          condition_tags: ['Diabetes'],
+          test_tags: ['HbA1c'],
+          medicine_tags: [],
+          readability: 'full',
+          note: null,
+          files: [],
+          lab_values: [{ test: 'HbA1c', value: '6.8', unit: '%', flag: 'high' }],
+          created_at: '2026-12-20T00:00:00Z',
+          updated_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+      new Map([['m-papa', 'Rohan']]),
+    );
+    expect(docSummary).toContain('HbA1c: 6.8 % (High)');
+    expect(docSummary).toContain('Apollo');
+
+    const doctorSummary = buildDoctorSummaryText(
+      family[0]!,
+      [],
+      [{ test: 'HbA1c', value: '6.8', unit: '%', flag: 'high', date: '2026-12-20' }],
+      [],
+    );
+    expect(doctorSummary).toContain('Health Summary — Rohan Sharma');
+    expect(doctorSummary).toContain('HbA1c: 6.8 % (High)');
+  });
+});
+
+describe('Phase 4: month grouping and 30-day trash retention', () => {
+  it('groups documents by month/year with undated bucket', () => {
+    const base: SearchDocumentRow = {
+      id: 'd1',
+      member_id: 'm1',
+      member_name: 'Papa',
+      member_aliases: [],
+      doc_type: 'lab',
+      doc_date: '2026-12-20',
+      patient_name_raw: null,
+      doctor_name: null,
+      clinic_name: null,
+      location: null,
+      condition_tags: [],
+      test_tags: [],
+      medicine_tags: [],
+      readability: 'full',
+      note: null,
+      files: [],
+      created_at: '2026-12-20T00:00:00Z',
+      updated_at: '2026-12-20T00:00:00Z',
+    };
+    const grouped = groupDocumentsByMonth([
+      base,
+      { ...base, id: 'd2', doc_date: '2026-12-05' },
+      { ...base, id: 'd3', doc_date: '2026-11-18' },
+      { ...base, id: 'd4', doc_date: null },
+    ]);
+    expect(grouped.map((g) => g.key)).toEqual(['2026-12', '2026-11', 'undated']);
+    expect(grouped[0]?.docs).toHaveLength(2);
+    expect(grouped[2]?.label).toBe('No Date');
+  });
+
+  it('calculates remaining days before 30-day trash purge', () => {
+    const now = new Date('2026-12-30T12:00:00Z');
+    expect(getTrashDaysLeft('2026-12-30T12:00:00Z', now)).toBe(30);
+    expect(getTrashDaysLeft('2026-12-20T12:00:00Z', now)).toBe(20);
+    expect(getTrashDaysLeft('2026-11-29T12:00:00Z', now)).toBe(0);
+  });
+});
+
+describe('Phase 5: friendly errors and WhatsApp request links', () => {
+  it('translates technical errors into plain everyday English', () => {
+    expect(toFriendlyErrorMessage(new Error('Failed to fetch'))).toContain('internet');
+    expect(toFriendlyErrorMessage(new Error('429 RESOURCE_EXHAUSTED'))).toContain('busy');
+    expect(toFriendlyErrorMessage(new Error('413 Payload Too Large'))).toContain('15 MB');
+    expect(
+      toFriendlyErrorMessage({ message: 'new row violates row-level security policy' }),
+    ).toContain('permission');
+    expect(toFriendlyErrorMessage(new Error('JWT expired'))).toContain('signed out');
+    expect(toFriendlyErrorMessage(new Error('Token has expired or is invalid'))).toContain('code');
+    expect(toFriendlyErrorMessage(new Error('duplicate key value violates unique'))).toBe(
+      'This is already saved.',
+    );
+    expect(toFriendlyErrorMessage(new Error('Please choose a date.'))).toBe(
+      'Please choose a date.',
+    );
+  });
+
+  it('builds a WhatsApp-ready access request link', () => {
+    const url = buildWhatsAppRequestUrl('papa@gmail.com', 'Papa');
+    expect(url.startsWith('https://wa.me/?text=')).toBe(true);
+    expect(decodeURIComponent(url)).toContain('Papa (papa@gmail.com)');
+  });
+});
+
+describe('Phase 6: 43 theme palettes and Google Fonts helpers', () => {
+  it('loads 43 unique valid palettes excluding Frosted Glass', () => {
+    expect(THEME_PRESETS).toHaveLength(43);
+    expect(THEME_PRESETS.some((p) => p.name.toLowerCase().includes('frosted'))).toBe(false);
+    const ids = new Set(THEME_PRESETS.map((p) => p.id));
+    expect(ids.size).toBe(43);
+    const hexRe = /^#[0-9a-f]{6}$/i;
+    for (const p of THEME_PRESETS) {
+      expect(p.background).toMatch(hexRe);
+      expect(p.surface).toMatch(hexRe);
+      expect(p.border).toMatch(hexRe);
+      expect(p.text).toMatch(hexRe);
+      expect(p.muted).toMatch(hexRe);
+      expect(p.accent).toMatch(hexRe);
+      expect(p.onAccent).toMatch(hexRe);
+    }
+    expect(getThemePresetById(DEFAULT_LIGHT_THEME_ID)?.mode).toBe('light');
+    expect(getThemePresetById(DEFAULT_DARK_THEME_ID)?.mode).toBe('dark');
+  });
+
+  it('sanitizes Google Font names and builds stylesheet URLs safely', () => {
+    expect(sanitizeFontFamily('Atkinson Hyperlegible; color:red')).toBe(
+      'Atkinson Hyperlegible colorred',
+    );
+    expect(buildGoogleFontCssUrl('DM Sans')).toBe(
+      'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap',
+    );
+    expect(buildGoogleFontCssUrl('Lora', 'HbA1c 6.8%')).toContain('&text=HbA1c%206.8%25');
+  });
+});

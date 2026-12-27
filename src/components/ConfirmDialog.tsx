@@ -1,0 +1,132 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { AlertTriangle } from 'lucide-react';
+
+export interface ConfirmOptions {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+}
+
+interface ConfirmContextValue {
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
+}
+
+const ConfirmContext = createContext<ConfirmContextValue | null>(null);
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [options, setOptions] = useState<ConfirmOptions | null>(null);
+  const resolverRef = useRef<((value: boolean) => void) | null>(null);
+  const actionBtnRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const close = useCallback((result: boolean) => {
+    setOptions(null);
+    const resolve = resolverRef.current;
+    resolverRef.current = null;
+    resolve?.(result);
+    requestAnimationFrame(() => {
+      previousFocusRef.current?.focus();
+      previousFocusRef.current = null;
+    });
+  }, []);
+
+  const confirm = useCallback((opts: ConfirmOptions) => {
+    return new Promise<boolean>((resolve) => {
+      if (document.activeElement instanceof HTMLElement) {
+        previousFocusRef.current = document.activeElement;
+      }
+      resolverRef.current = resolve;
+      setOptions(opts);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!options) return;
+    actionBtnRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [options, close]);
+
+  return (
+    <ConfirmContext.Provider value={{ confirm }}>
+      {children}
+      {options && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs"
+          onClick={() => close(false)}
+          role="presentation"
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="vm-confirm-title"
+            aria-describedby="vm-confirm-desc"
+            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              {options.destructive && (
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                </div>
+              )}
+              <div className="space-y-1 min-w-0">
+                <h2 id="vm-confirm-title" className="text-base font-semibold text-slate-900">
+                  {options.title}
+                </h2>
+                <p id="vm-confirm-desc" className="text-sm text-slate-600 leading-relaxed">
+                  {options.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => close(false)}
+                className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer"
+              >
+                {options.cancelLabel ?? 'Cancel'}
+              </button>
+              <button
+                ref={actionBtnRef}
+                type="button"
+                onClick={() => close(true)}
+                className={`min-h-11 px-4 rounded-xl text-white text-sm font-medium cursor-pointer ${
+                  options.destructive
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-teal-700 hover:bg-teal-800'
+                }`}
+              >
+                {options.confirmLabel ?? 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ConfirmContext.Provider>
+  );
+}
+
+export function useConfirm(): (options: ConfirmOptions) => Promise<boolean> {
+  const ctx = useContext(ConfirmContext);
+  if (!ctx) throw new Error('useConfirm must be used within ConfirmProvider');
+  return ctx.confirm;
+}

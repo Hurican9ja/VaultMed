@@ -1,0 +1,319 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-vault-50: #eff4ff;
+  --color-vault-100: #dbeafe;
+  --color-vault-200: #bfdbfe;
+  --color-vault-600: #3b82f6;
+  --color-vault-700: #2563eb;
+  --color-vault-800: #1d4ed8;
+  --color-vault-900: #1e40af;
+}
+
+/* --------------------------------------------------------------------------
+ * 3-Layer Semantic Design Tokens
+ *   Light: Pearl & Cobalt Sapphire (Apple Health / Linear clarity)
+ *   Dark:  Obsidian Graphite & Crisp Blue (calm, razor-sharp contrast)
+ * -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --vm-canvas: #f7f8fa;
+  --vm-surface: #ffffff;
+  --vm-surface-elevated: #ffffff;
+  --vm-subtle: #eef1f6;
+  --vm-subtle-hover: #e3e8f0;
+  --vm-border: #e2e6ee;
+  --vm-border-strong: #cbd2df;
+  --vm-text: #111827;
+  --vm-text-secondary: #374151;
+  --vm-text-muted: #5b6474;
+
+  --vm-accent: #2563eb;
+  --vm-accent-hover: #1d4ed8;
+  --vm-accent-soft: #eff4ff;
+  --vm-accent-soft-hover: #e0ebff;
+  --vm-accent-border: #bfdbfe;
+  --vm-accent-fg: #1e40af;
+  --vm-accent-text: #2563eb;
+  --vm-on-accent: #ffffff;
+
+  --vm-emerald-bg: #ecfdf5;
+  --vm-emerald-border: #a7f3d0;
+  --vm-emerald-fg: #065f46;
+
+  --vm-sky-bg: #f0f9ff;
+  --vm-sky-border: #bae6fd;
+  --vm-sky-fg: #075985;
+
+  --vm-amber-bg: #fffbeb;
+  --vm-amber-bg-strong: #fef3c7;
+  --vm-amber-border: #fde68a;
+  --vm-amber-fg: #92400e;
+
+  --vm-rose-bg: #fff1f2;
+  --vm-rose-bg-strong: #ffe4e6;
+  --vm-rose-border: #fecdd3;
+  --vm-rose-fg: #be123c;
+
+  --vm-card-shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 1px 3px rgb(17 24 39 / 0.03);
+}
+
+html.dark {
+  color-scheme: dark;
+  --vm-canvas: #0c0d10;
+  --vm-surface: #15171c;
+  --vm-surface-elevated: #1c1f26;
+  --vm-subtle: #1e2128;
+  --vm-subtle-hover: #272b35;
+  --vm-border: #262a33;
+  --vm-border-strong: #353b48;
+  --vm-text: #f3f4f6;
+  --vm-text-secondary: #d1d5db;
+  --vm-text-muted: #9ca3af;
+
+  --vm-accent: #2563eb;
+  --vm-accent-hover: #1d4ed8;
+  --vm-accent-soft: rgb(59 130 246 / 0.14);
+  --vm-accent-soft-hover: rgb(59 130 246 / 0.22);
+  --vm-accent-border: rgb(96 165 250 / 0.35);
+  --vm-accent-fg: #93c5fd;
+  --vm-accent-text: #60a5fa;
+  --vm-on-accent: #0c0e13;
+
+  --vm-emerald-bg: rgb(16 185 129 / 0.14);
+  --vm-emerald-border: rgb(52 211 153 / 0.32);
+  --vm-emerald-fg: #6ee7b7;
+
+  --vm-sky-bg: rgb(56 189 248 / 0.14);
+  --vm-sky-border: rgb(56 189 248 / 0.32);
+  --vm-sky-fg: #7dd3fc;
+
+  --vm-amber-bg: rgb(245 158 11 / 0.14);
+  --vm-amber-bg-strong: rgb(245 158 11 / 0.22);
+  --vm-amber-border: rgb(251 191 36 / 0.34);
+  --vm-amber-fg: #fcd34d;
+
+  --vm-rose-bg: rgb(244 63 94 / 0.14);
+  --vm-rose-bg-strong: rgb(244 63 94 / 0.22);
+  --vm-rose-border: rgb(251 113 133 / 0.34);
+  --vm-rose-fg: #fda4af;
+
+  --vm-card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 3px rgb(0 0 0 / 0.38);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  font-family: var(--font-sans);
+  background-color: var(--vm-canvas);
+  color: var(--vm-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html.text-large {
+  font-size: 18px;
+}
+
+h1,
+h2 {
+  letter-spacing: -0.02em;
+}
+
+/* --------------------------------------------------------------------------
+ * Unified Surface, Border & Text Token Bindings (Works across all 43 themes)
+ * -------------------------------------------------------------------------- */
+.bg-white { background-color: var(--vm-surface); }
+.bg-white\/95 { background-color: color-mix(in srgb, var(--vm-surface) 94%, transparent); }
+
+.bg-slate-50 { background-color: var(--vm-canvas); }
+.bg-slate-50\/95 { background-color: color-mix(in srgb, var(--vm-canvas) 94%, transparent); }
+.bg-slate-50\/70 { background-color: color-mix(in srgb, var(--vm-subtle) 65%, transparent); }
+
+.bg-slate-100 { background-color: var(--vm-subtle); }
+.bg-slate-100\/70 { background-color: color-mix(in srgb, var(--vm-subtle) 72%, transparent); }
+
+.bg-slate-200 { background-color: var(--vm-border-strong); }
+.bg-slate-200\/70 { background-color: var(--vm-subtle); }
+.bg-slate-800 { background-color: var(--vm-text); }
+.bg-slate-800.text-white { color: var(--vm-canvas); }
+
+.border-slate-100,
+.border-slate-200 { border-color: var(--vm-border); }
+.border-slate-300 { border-color: var(--vm-border-strong); }
+html.dark .border-slate-800 { border-color: #f3f4f6; }
+
+.text-slate-900 { color: var(--vm-text); }
+.text-slate-800 { color: var(--vm-text-secondary); }
+.text-slate-700 { color: var(--vm-text-secondary); }
+.text-slate-600,
+.text-slate-500,
+.text-slate-400 { color: var(--vm-text-muted); }
+
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-100:hover { background-color: var(--vm-subtle); }
+.hover\:bg-slate-200:hover { background-color: var(--vm-subtle-hover); }
+.hover\:text-slate-900:hover { color: var(--vm-text); }
+.hover\:border-slate-300:hover { border-color: var(--vm-border-strong); }
+
+/* Refined card elevation & top-rim lighting */
+article.bg-white,
+section.bg-white,
+form.bg-white,
+.rounded-3xl.bg-white {
+  box-shadow: var(--vm-card-shadow);
+}
+
+/* Primary Theme Accent (maps legacy teal-* utilities across all 43 palettes) */
+.bg-teal-700 { background-color: var(--vm-accent); }
+.bg-teal-600 { background-color: var(--vm-accent); }
+.bg-teal-700.text-white,
+.bg-teal-600.text-white { color: var(--vm-on-accent); }
+.hover\:bg-teal-800:hover { background-color: var(--vm-accent-hover); }
+
+.bg-teal-50,
+.bg-teal-50\/70 { background-color: var(--vm-accent-soft); }
+.hover\:bg-teal-100:hover { background-color: var(--vm-accent-soft-hover); }
+
+.border-teal-100,
+.border-teal-200,
+.border-teal-300 { border-color: var(--vm-accent-border); }
+.border-teal-700 { border-color: var(--vm-accent); }
+.hover\:border-teal-300:hover,
+.hover\:border-teal-400:hover { border-color: var(--vm-accent-text); }
+
+.text-teal-950,
+.text-teal-900,
+.text-teal-800 { color: var(--vm-accent-fg); }
+.text-teal-700 { color: var(--vm-accent-text); }
+.group:hover .group-hover\:text-teal-700 { color: var(--vm-accent-text); }
+.accent-teal-700 { accent-color: var(--vm-accent); }
+
+/* Harmonious Status Badges */
+.bg-emerald-50 { background-color: var(--vm-emerald-bg); }
+.border-emerald-200 { border-color: var(--vm-emerald-border); }
+.text-emerald-900,
+.text-emerald-800,
+.text-emerald-700 { color: var(--vm-emerald-fg); }
+
+.bg-sky-50 { background-color: var(--vm-sky-bg); }
+.border-sky-200 { border-color: var(--vm-sky-border); }
+.text-sky-900,
+.text-sky-800 { color: var(--vm-sky-fg); }
+
+.bg-amber-50 { background-color: var(--vm-amber-bg); }
+.bg-amber-100,
+.hover\:bg-amber-100:hover { background-color: var(--vm-amber-bg-strong); }
+.border-amber-200,
+.border-amber-500 { border-color: var(--vm-amber-border); }
+.text-amber-900,
+.text-amber-800,
+.text-amber-600 { color: var(--vm-amber-fg); }
+
+.bg-rose-50 { background-color: var(--vm-rose-bg); }
+.bg-rose-100,
+.hover\:bg-rose-50:hover { background-color: var(--vm-rose-bg-strong); }
+.border-rose-200 { border-color: var(--vm-rose-border); }
+.text-rose-900,
+.text-rose-800,
+.text-rose-700,
+.text-rose-600 { color: var(--vm-rose-fg); }
+
+/* Form Inputs */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  background-color: var(--vm-surface);
+  color: var(--vm-text);
+  border-color: var(--vm-border-strong);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--vm-accent);
+  box-shadow: 0 0 0 3px var(--vm-accent-soft);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--vm-text-muted);
+  opacity: 0.85;
+}
+
+/* Prevent iOS Safari automatic zoom when focusing form fields */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Accessible keyboard focus rings */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--vm-accent-text);
+  outline-offset: 2px;
+}
+
+/* Safe area padding helpers for notched mobile PWAs */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Tabular numerals utility for dates, sizes, lab values & counts */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbar for horizontal filter chip rows */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean printable Member Health Snapshot & reports */
+@media print {
+  aside,
+  nav,
+  .print\:hidden {
+    display: none !important;
+  }
+  main {
+    padding-left: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  body,
+  html {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+}

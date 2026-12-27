@@ -1,0 +1,333 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, Loader2, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { useConfirm } from '../components/ConfirmDialog';
+import { StringTagInput } from '../components/TagInput';
+import { useToast } from '../components/ToastProvider';
+import { useVaultCache } from '../context/VaultCacheContext';
+import { DEFAULT_CONDITION_CHIPS } from '../lib/constants';
+import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { supabase } from '../lib/supabase';
+import { isMissingDeletedAtError } from '../lib/trash';
+import type { Member } from '../lib/types';
+import { memberFormSchema } from '../lib/validation';
+
+interface MemberFormState {
+  full_name: string;
+  aliases: string[];
+  conditions: string[];
+  notes: string;
+}
+
+const EMPTY_FORM: MemberFormState = {
+  full_name: '',
+  aliases: [],
+  conditions: [],
+  notes: '',
+};
+
+export function MembersPage() {
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { members, loadingMembers, upsertMemberLocal, removeMemberLocal, refreshMembers } =
+    useVaultCache();
+  const [docCounts, setDocCounts] = useState<Record<string, number>>({});
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const loading = loadingMembers && members.length === 0;
+
+  const loadCounts = async () => {
+    let docsRes = await supabase
+      .from('documents')
+      .select('member_id')
+      .is('deleted_at', null);
+    if (docsRes.error && isMissingDeletedAtError(docsRes.error)) {
+      docsRes = await supabase.from('documents').select('member_id');
+    }
+    const counts: Record<string, number> = {};
+    for (const row of docsRes.data ?? []) {
+      const id = (row as { member_id: string }).member_id;
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    setDocCounts(counts);
+  };
+
+  useEffect(() => {
+    void loadCounts();
+  }, []);
+
+  const openCreate = () => {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setError(null);
+    setShowForm(true);
+  };
+
+  const openEdit = (member: Member) => {
+    setEditingId(member.id);
+    setForm({
+      full_name: member.full_name,
+      aliases: member.aliases ?? [],
+      conditions: member.conditions ?? [],
+      notes: member.notes ?? '',
+    });
+    setError(null);
+    setShowForm(true);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const parsed = memberFormSchema.safeParse({
+      full_name: form.full_name,
+      aliases: form.aliases,
+      conditions: form.conditions,
+      notes: form.notes.trim() || null,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Invalid profile details');
+      return;
+    }
+
+    setSaving(true);
+    const payload = {
+      full_name: parsed.data.full_name,
+      aliases: parsed.data.aliases,
+      conditions: parsed.data.conditions,
+      notes: parsed.data.notes ?? null,
+    };
+
+    const res = editingId
+      ? await supabase.from('members').update(payload).eq('id', editingId).select('*').single()
+      : await supabase.from('members').insert(payload).select('*').single();
+
+    setSaving(false);
+    if (res.error) {
+      setError(toFriendlyErrorMessage(res.error, 'Could not save this person.'));
+      return;
+    }
+
+    if (res.data) {
+      upsertMemberLocal(res.data as Member);
+    } else {
+      await refreshMembers().catch(() => {});
+    }
+
+    setShowForm(false);
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    toast({
+      message: editingId ? `Updated ${payload.full_name}.` : `Added ${payload.full_name}.`,
+      tone: 'success',
+    });
+    await loadCounts();
+  };
+
+  const handleDelete = async (member: Member) => {
+    const count = docCounts[member.id] ?? 0;
+    if (count > 0) {
+      setError(`Cannot delete ${member.full_name} because ${count} document(s) are linked.`);
+      return;
+    }
+    const ok = await confirm({
+      title: `Delete ${member.full_name}?`,
+      message: 'This family profile will be removed.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+
+    const { error: delError } = await supabase.from('members').delete().eq('id', member.id);
+    if (delError) {
+      setError(toFriendlyErrorMessage(delError, 'Could not remove this person.'));
+      return;
+    }
+    removeMemberLocal(member.id);
+    toast({ message: `Deleted ${member.full_name}.`, tone: 'info' });
+    await loadCounts();
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family</h1>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Add nicknames like &ldquo;Papa&rdquo; or &ldquo;Mom&rdquo; so searching by nickname works too.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="shrink-0 min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" /> Add Person
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          {error}
+        </div>
+      )}
+
+      {showForm && (
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="bg-white rounded-2xl border border-teal-200 shadow-xs p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">
+              {editingId ? 'Edit Person' : 'Add a Family Member'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="min-w-10 min-h-10 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+              aria-label="Close form"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">Full Name *</span>
+            <input
+              type="text"
+              required
+              value={form.full_name}
+              onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
+              placeholder="e.g. Rohan Sharma"
+              className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+            />
+          </label>
+
+          <StringTagInput
+            label="Other Names / Nicknames"
+            placeholder="e.g. Papa, Dad, Baba"
+            values={form.aliases}
+            onChange={(aliases) => setForm((f) => ({ ...f, aliases }))}
+            helperText="Searching any nickname will find all reports for this person."
+          />
+
+          <StringTagInput
+            label="Health Conditions (optional)"
+            placeholder="e.g. Sugar, BP, Eyes"
+            values={form.conditions}
+            suggestions={DEFAULT_CONDITION_CHIPS}
+            onChange={(conditions) => setForm((f) => ({ ...f, conditions }))}
+          />
+
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-800">Important Info (optional)</span>
+            <textarea
+              rows={2}
+              value={form.notes}
+              onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+              placeholder="e.g. Blood group, allergies, regular hospital"
+              className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="min-h-11 px-4 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="min-h-11 px-5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              {editingId ? 'Save Changes' : 'Add Person'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {loading ? (
+        <div className="py-12 flex justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-teal-700" />
+        </div>
+      ) : members.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+          <Users className="w-10 h-10 text-slate-300 mx-auto" />
+          <p className="text-sm font-medium text-slate-700">No family members added yet.</p>
+          <p className="text-xs text-slate-500">Tap &ldquo;Add Person&rdquo; to start.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {members.map((member) => {
+            const count = docCounts[member.id] ?? 0;
+            return (
+              <div
+                key={member.id}
+                className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <Link to={`/members/${member.id}`} className="min-w-0 flex-1 group">
+                    <h3 className="font-semibold text-slate-900 text-base group-hover:text-teal-700 transition-colors inline-flex items-center gap-1">
+                      {member.full_name}
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700" aria-hidden="true" />
+                    </h3>
+                    <p className="text-xs text-slate-500 tabular-nums">
+                      {count} {count === 1 ? 'report' : 'reports'} · Open Health Card
+                    </p>
+                  </Link>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(member)}
+                      className="min-w-10 min-h-10 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 cursor-pointer"
+                      aria-label={`Edit ${member.full_name}`}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={count > 0}
+                      onClick={() => void handleDelete(member)}
+                      className="min-w-10 min-h-10 rounded-lg border border-rose-200 hover:bg-rose-50 flex items-center justify-center text-rose-600 disabled:opacity-30 cursor-pointer"
+                      title={count > 0 ? 'Remove saved reports first' : 'Delete person'}
+                      aria-label={`Delete ${member.full_name}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {member.aliases?.length > 0 && (
+                  <p className="text-xs text-slate-600">
+                    <span className="text-slate-400">Aliases:</span> {member.aliases.join(', ')}
+                  </p>
+                )}
+
+                {member.conditions?.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {member.conditions.map((c) => (
+                      <span
+                        key={c}
+                        className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-100 text-[11px] font-medium"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {member.notes && <p className="text-xs text-slate-500">{member.notes}</p>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
