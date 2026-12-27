@@ -20,7 +20,27 @@ export function toFriendlyErrorMessage(
   }
 
   if (/429|resource_exhausted|rate limit|quota/i.test(raw)) {
-    return 'Auto-fill is busy right now. Wait a moment and try again, or type the details yourself.';
+    return 'Auto-fill hit Google’s free rate limit. Wait a few seconds and tap Retry, or type it yourself.';
+  }
+
+  if (/api_key_invalid|api key not valid|invalid api key/i.test(raw)) {
+    return 'Your Gemini API key looks invalid. Check it in Settings → Auto-Fill with AI.';
+  }
+
+  if (/api key.*(expired|blocked|reported|leaked)|permission_denied|\(403\)/i.test(raw)) {
+    return 'Your Gemini API key was blocked or lacks permission. Create a fresh key in Google AI Studio.';
+  }
+
+  if (/\(404\)|not found for api version|model.*not found/i.test(raw)) {
+    return 'That AI model name wasn’t found. Switch to gemini-2.5-flash in Settings → Auto-Fill with AI.';
+  }
+
+  if (/unable to process input image|unsupported mime|invalid argument/i.test(raw)) {
+    return 'AI could not read this file format or photo. Try a clearer photo or fill it in yourself.';
+  }
+
+  if (/unreadable json|empty response|not an object/i.test(raw)) {
+    return 'AI sent back an unreadable reply. Tap Retry or type the details yourself.';
   }
 
   if (/413|payload too large|file_size_limit|maximum allowed size/i.test(raw)) {

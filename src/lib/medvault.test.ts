@@ -542,7 +542,16 @@ describe('Phase 4: month grouping and 30-day trash retention', () => {
 describe('Phase 5: friendly errors and WhatsApp request links', () => {
   it('translates technical errors into plain everyday English', () => {
     expect(toFriendlyErrorMessage(new Error('Failed to fetch'))).toContain('internet');
-    expect(toFriendlyErrorMessage(new Error('429 RESOURCE_EXHAUSTED'))).toContain('busy');
+    expect(toFriendlyErrorMessage(new Error('429 RESOURCE_EXHAUSTED'))).toContain('rate limit');
+    expect(toFriendlyErrorMessage(new Error('Gemini API error (400): API key not valid'))).toContain(
+      'invalid',
+    );
+    expect(toFriendlyErrorMessage(new Error('Gemini API error (403): key was reported as leaked'))).toContain(
+      'blocked',
+    );
+    expect(toFriendlyErrorMessage(new Error('Gemini API error (404): model not found'))).toContain(
+      'gemini-2.5-flash',
+    );
     expect(toFriendlyErrorMessage(new Error('413 Payload Too Large'))).toContain('15 MB');
     expect(
       toFriendlyErrorMessage({ message: 'new row violates row-level security policy' }),

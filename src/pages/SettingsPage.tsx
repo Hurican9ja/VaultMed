@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   BellOff,
   Check,
@@ -11,8 +12,10 @@ import {
   FileArchive,
   FileJson,
   HardDrive,
+  HelpCircle,
   Loader2,
   LogOut,
+  Palette,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -45,9 +48,25 @@ import {
   sendTestAdminPush,
 } from '../lib/pushNotifications';
 import { formatBytes } from '../lib/search';
+import { getSavedFont } from '../lib/fonts';
 import { supabase } from '../lib/supabase';
+import { getSavedTextSize, getSavedThemePreset, THEME_CHANGE_EVENT } from '../lib/theme';
 import { isMissingDeletedAtError } from '../lib/trash';
 import type { AccessRequestRow, AiSettings, AllowedEmailEntry, DocFile } from '../lib/types';
+
+type SettingsSectionId = 'appearance' | 'family' | 'ai' | 'storage' | 'tips';
+
+const VALID_SECTIONS: readonly SettingsSectionId[] = [
+  'appearance',
+  'family',
+  'ai',
+  'storage',
+  'tips',
+];
+
+function isSettingsSection(value: string | null): value is SettingsSectionId {
+  return value !== null && (VALID_SECTIONS as readonly string[]).includes(value);
+}
 
 interface UsageStats {
   members: number;
@@ -58,6 +77,7 @@ interface UsageStats {
 
 export function SettingsPage() {
   const { user, session, isAdmin, adminSchemaReady, signOut } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const confirm = useConfirm();
   const toast = useToast();
   const {
@@ -69,6 +89,39 @@ export function SettingsPage() {
     trashSupported,
     refreshPendingRequests,
   } = useVaultCache();
+
+  const rawSection = searchParams.get('section');
+  const requestedSection = isSettingsSection(rawSection) ? rawSection : null;
+  const mobileSection =
+    requestedSection && (requestedSection !== 'family' || isAdmin) ? requestedSection : null;
+  const desktopSection: SettingsSectionId = mobileSection ?? 'appearance';
+
+  const openSection = (section: SettingsSectionId | null) => {
+    if (!section) {
+      setSearchParams({});
+    } else {
+      setSearchParams({ section });
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  const [themeLabel, setThemeLabel] = useState<string>(() => getSavedThemePreset().name);
+  const [fontLabel, setFontLabel] = useState<string>(() => getSavedFont());
+  const [textSizeLabel, setTextSizeLabel] = useState<string>(() =>
+    getSavedTextSize() === 'large' ? 'Large text' : 'Normal text',
+  );
+
+  useEffect(() => {
+    const syncAppearance = () => {
+      setThemeLabel(getSavedThemePreset().name);
+      setFontLabel(getSavedFont());
+      setTextSizeLabel(getSavedTextSize() === 'large' ? 'Large text' : 'Normal text');
+    };
+    window.addEventListener(THEME_CHANGE_EVENT, syncAppearance);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, syncAppearance);
+  }, []);
 
   const [stats, setStats] = useState<UsageStats | null>(null);
   const [pinnedDocs, setPinnedDocs] = useState<PinnedDocMeta[]>([]);
@@ -375,285 +428,307 @@ export function SettingsPage() {
   const adminCount = allowedEmails.filter((e) => e.role === 'admin').length;
   const showAdminSetupHint = !adminSchemaReady;
 
-  return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Settings</h1>
-        <p className="text-xs sm:text-sm text-slate-500">
-          Text size, light/dark look, family access, and backups.
-        </p>
-      </div>
+  const navItems: Array<{
+    id: SettingsSectionId;
+    title: string;
+    subtitle: string;
+    icon: typeof Palette;
+    badge?: number;
+  }> = [
+    {
+      id: 'appearance',
+      title: 'Appearance',
+      subtitle: `${themeLabel} · ${fontLabel} · ${textSizeLabel}`,
+      icon: Palette,
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: 'family' as const,
+            title: 'Family & Alerts',
+            subtitle: `${allowedEmails.length > 0 ? `${allowedEmails.length} allowed` : 'Manage access'} · ${
+              pushEnabled ? 'Alerts On' : 'Alerts Off'
+            }`,
+            icon: Users,
+            badge: pendingRequests.length,
+          },
+        ]
+      : []),
+    {
+      id: 'ai',
+      title: 'Auto-Fill with AI',
+      subtitle:
+        aiSettings.provider === 'gemini' && aiSettings.geminiApiKey.trim().length > 10
+          ? `Gemini ON · ${aiSettings.geminiModel || DEFAULT_GEMINI_MODEL}`
+          : 'Type Myself (manual)',
+      icon: Sparkles,
+    },
+    {
+      id: 'storage',
+      title: 'Storage & Backups',
+      subtitle: stats
+        ? `${formatBytes(stats.bytes)} of 1.00 GB · ${trashCount} deleted`
+        : 'Space used, backups & trash',
+      icon: HardDrive,
+    },
+    {
+      id: 'tips',
+      title: 'Help & Phone Tips',
+      subtitle: 'Install app, guides & troubleshooting',
+      icon: HelpCircle,
+    },
+  ];
 
-      {/* Account Card */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">Signed in as</span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                  isAdmin
-                    ? 'bg-teal-50 border-teal-200 text-teal-800'
-                    : 'bg-slate-100 border-slate-200 text-slate-700'
-                }`}
-              >
-                {isAdmin ? 'Admin' : 'Family'}
-              </span>
-            </div>
-            <div className="text-sm font-semibold text-slate-900 truncate">{user?.email}</div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className="min-h-11 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" aria-hidden="true" /> Sign Out
-        </button>
-      </section>
+  const activeNavMeta = navItems.find((item) => item.id === desktopSection) ?? navItems[0]!;
 
-      {/* Text Size, 43 Themes & Google Fonts Browser */}
-      <AppearanceSection />
+  const renderSection = (section: SettingsSectionId) => {
+    if (section === 'appearance') {
+      return <AppearanceSection />;
+    }
 
-      {/* Setup notice before migration 0004 is applied */}
-      {showAdminSetupHint && (
-        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-1.5 text-xs text-amber-900">
-          <div className="flex items-center gap-2 font-semibold text-sm">
-            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Turn on Admin Controls &amp; 30-Day Recently Deleted</span>
-          </div>
-          <p className="leading-relaxed">
-            Run{' '}
-            <code className="px-1.5 py-0.5 rounded bg-white/80">
-              supabase/migrations/0004_admin_and_trash.sql
-            </code>{' '}
-            once in your Supabase SQL Editor to turn on adding/removing family members right here
-            and 30-day Recently Deleted recovery.
-          </p>
-        </section>
-      )}
-
-      {/* Admin-Only Family Access Manager */}
-      {isAdmin && (
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="w-5 h-5 text-teal-700" aria-hidden="true" />
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Who Can Use VaultMed</h2>
-                <p className="text-xs text-slate-500">
-                  Add or remove family members who can sign in.
-                </p>
+    if (section === 'family' && isAdmin) {
+      return (
+        <div className="space-y-4">
+          {showAdminSetupHint && (
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-1.5 text-xs text-amber-900">
+              <div className="flex items-center gap-2 font-semibold text-sm">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Turn on Admin Controls &amp; 30-Day Recently Deleted</span>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyAppLink()}
-              className="min-h-10 px-3 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" aria-hidden="true" /> Copy App Link
-            </button>
-          </div>
-
-          {!requestsSupported && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
-              Run{' '}
-              <code className="px-1 py-0.5 rounded bg-white/80">
-                supabase/migrations/0005_access_requests.sql
-              </code>{' '}
-              in Supabase SQL Editor to turn on 1-tap <strong>Request Access</strong> approvals.
-            </div>
+              <p className="leading-relaxed">
+                Run{' '}
+                <code className="px-1.5 py-0.5 rounded bg-white/80">
+                  supabase/migrations/0004_admin_and_trash.sql
+                </code>{' '}
+                once in your Supabase SQL Editor to turn on adding/removing family members right
+                here and 30-day Recently Deleted recovery.
+              </p>
+            </section>
           )}
 
-          {pendingRequests.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-teal-300 bg-teal-50 p-3.5">
-              <div className="text-xs font-semibold text-teal-900">
-                Waiting for Approval ({pendingRequests.length})
-              </div>
-              <div className="space-y-2">
-                {pendingRequests.map((req) => (
-                  <div
-                    key={req.email}
-                    className="rounded-xl bg-white border border-teal-200 p-3 flex flex-wrap items-center justify-between gap-2.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 truncate">
-                        {req.requester_name || req.email}
-                      </div>
-                      {req.requester_name && (
-                        <div className="text-xs text-slate-500 truncate">{req.email}</div>
-                      )}
-                      {req.note && (
-                        <div className="text-xs text-slate-600 mt-0.5 italic">&ldquo;{req.note}&rdquo;</div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={actingRequestEmail !== null}
-                        onClick={() => void handleApproveRequest(req)}
-                        className="min-h-10 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
-                      >
-                        {actingRequestEmail === req.email ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        disabled={actingRequestEmail !== null}
-                        onClick={() => void handleDeclineRequest(req)}
-                        className="min-h-10 px-3 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
-                      >
-                        <X className="w-3.5 h-3.5" aria-hidden="true" />
-                        Decline
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <form
-            onSubmit={(e) => void handleAddFamilyEmail(e)}
-            className="grid grid-cols-1 sm:grid-cols-[1fr_160px_auto] gap-2"
-          >
-            <input
-              type="email"
-              required
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="family.member@gmail.com"
-              className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-            />
-            <input
-              type="text"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="Name (e.g. Mom)"
-              className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={addingEmail}
-              className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-            >
-              {addingEmail ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <UserPlus className="w-4 h-4" aria-hidden="true" />
-              )}
-              Add Person
-            </button>
-          </form>
-
-          {accessError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-              {accessError}
-            </div>
-          )}
-
-          {loadingAccess ? (
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <Loader2 className="w-4 h-4 animate-spin" /> Loading family list…
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
-              {allowedEmails.map((entry) => {
-                const isSelf = entry.email.toLowerCase() === (user?.email ?? '').toLowerCase();
-                const isLastAdmin = entry.role === 'admin' && adminCount <= 1;
-                const disableRemove = isSelf || isLastAdmin;
-
-                return (
-                  <div
-                    key={entry.email}
-                    className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-slate-900 truncate">
-                          {entry.label || entry.email}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                            entry.role === 'admin'
-                              ? 'bg-teal-50 border-teal-200 text-teal-800'
-                              : 'bg-slate-100 border-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {entry.role === 'admin' ? 'Admin' : 'Family'}
-                        </span>
-                      </div>
-                      {entry.label && (
-                        <div className="text-xs text-slate-500 truncate">{entry.email}</div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={disableRemove}
-                      onClick={() => void handleRemoveFamilyEmail(entry)}
-                      className="min-h-10 px-3 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
-                      title={
-                        isSelf
-                          ? 'You cannot remove yourself'
-                          : isLastAdmin
-                            ? 'Keep at least one admin'
-                            : `Remove ${entry.email}`
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Admin-Only PWA Push Notifications (Access Requests Only) */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                  {pushEnabled ? (
-                    <Bell className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <BellOff className="w-4 h-4" aria-hidden="true" />
-                  )}
+          {/* Admin-Only Family Access Manager */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" aria-hidden="true" />
                 </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Access Request Alerts (This Device)
-                    </h3>
-                    {pushSupport === 'supported' && (
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                          pushEnabled
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                            : pushPermission === 'denied'
-                              ? 'bg-amber-50 border-amber-200 text-amber-800'
-                              : 'bg-slate-100 border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {pushEnabled
-                          ? 'Alerts On'
-                          : pushPermission === 'denied'
-                            ? 'Blocked in browser'
-                            : 'Alerts Off'}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Get an instant phone or computer alert whenever a family member taps Request
-                    Access.
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Who Can Use VaultMed</h2>
+                  <p className="text-xs text-slate-500">
+                    Add or remove family members who can sign in.
                   </p>
                 </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyAppLink()}
+                className="min-h-10 px-3 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" /> Copy App Link
+              </button>
+            </div>
+
+            {!requestsSupported && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
+                Run{' '}
+                <code className="px-1 py-0.5 rounded bg-white/80">
+                  supabase/migrations/0005_access_requests.sql
+                </code>{' '}
+                in Supabase SQL Editor to turn on 1-tap <strong>Request Access</strong> approvals.
+              </div>
+            )}
+
+            {pendingRequests.length > 0 && (
+              <div className="space-y-2 rounded-xl border border-teal-300 bg-teal-50 p-3.5">
+                <div className="text-xs font-semibold text-teal-900">
+                  Waiting for Approval ({pendingRequests.length})
+                </div>
+                <div className="space-y-2">
+                  {pendingRequests.map((req) => (
+                    <div
+                      key={req.email}
+                      className="rounded-xl bg-white border border-teal-200 p-3 flex flex-wrap items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 truncate">
+                          {req.requester_name || req.email}
+                        </div>
+                        {req.requester_name && (
+                          <div className="text-xs text-slate-500 truncate">{req.email}</div>
+                        )}
+                        {req.note && (
+                          <div className="text-xs text-slate-600 mt-0.5 italic">
+                            &ldquo;{req.note}&rdquo;
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={actingRequestEmail !== null}
+                          onClick={() => void handleApproveRequest(req)}
+                          className="min-h-10 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          {actingRequestEmail === req.email ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actingRequestEmail !== null}
+                          onClick={() => void handleDeclineRequest(req)}
+                          className="min-h-10 px-3 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => void handleAddFamilyEmail(e)}
+              className="grid grid-cols-1 sm:grid-cols-[1fr_140px_auto] gap-2"
+            >
+              <input
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="family.member@gmail.com"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+              />
+              <input
+                type="text"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                placeholder="Name (e.g. Mom)"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={addingEmail}
+                className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {addingEmail ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <UserPlus className="w-4 h-4" aria-hidden="true" />
+                )}
+                Add Person
+              </button>
+            </form>
+
+            {accessError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                {accessError}
+              </div>
+            )}
+
+            {loadingAccess ? (
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin" /> Loading family list…
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                {allowedEmails.map((entry) => {
+                  const isSelf = entry.email.toLowerCase() === (user?.email ?? '').toLowerCase();
+                  const isLastAdmin = entry.role === 'admin' && adminCount <= 1;
+                  const disableRemove = isSelf || isLastAdmin;
+                  const hasCustomLabel = Boolean(
+                    entry.label && entry.label.trim().toLowerCase() !== 'family',
+                  );
+
+                  return (
+                    <div
+                      key={entry.email}
+                      className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-slate-900 truncate">
+                            {hasCustomLabel ? entry.label : entry.email}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              entry.role === 'admin'
+                                ? 'bg-teal-50 border-teal-200 text-teal-800'
+                                : 'bg-slate-100 border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {entry.role === 'admin' ? 'Admin' : 'Family'}
+                          </span>
+                        </div>
+                        {hasCustomLabel && (
+                          <div className="text-xs text-slate-500 truncate">{entry.email}</div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={disableRemove}
+                        onClick={() => void handleRemoveFamilyEmail(entry)}
+                        className="min-h-10 px-3 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                        title={
+                          isSelf
+                            ? 'You cannot remove yourself'
+                            : isLastAdmin
+                              ? 'Keep at least one admin'
+                              : `Remove ${entry.email}`
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Admin-Only PWA Push Notifications Card */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                {pushEnabled ? (
+                  <Bell className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <BellOff className="w-4 h-4" aria-hidden="true" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Access Request Alerts (This Device)
+                  </h2>
+                  {pushSupport === 'supported' && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        pushEnabled
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : pushPermission === 'denied'
+                            ? 'bg-amber-50 border-amber-200 text-amber-800'
+                            : 'bg-slate-100 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {pushEnabled
+                        ? 'Alerts On'
+                        : pushPermission === 'denied'
+                          ? 'Blocked in browser'
+                          : 'Alerts Off'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Get an instant phone or computer alert whenever a family member taps Request
+                  Access.
+                </p>
               </div>
             </div>
 
@@ -721,256 +796,447 @@ export function SettingsPage() {
                 {pushError}
               </div>
             )}
+          </section>
+        </div>
+      );
+    }
+
+    if (section === 'ai') {
+      return (
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Auto-Fill with AI (Optional)</h2>
+              <p className="text-xs text-slate-500">
+                Saved only on this device. Switch to Type Myself anytime.
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            When turned on, VaultMed reads uploaded reports and medicine photos to fill in the boxes
+            for you. You can always review, edit, or type everything yourself.
+          </p>
+
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => setAiSettings((s) => ({ ...s, provider: 'manual' }))}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                aiSettings.provider === 'manual' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Type Myself
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiSettings((s) => ({ ...s, provider: 'gemini' }))}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                aiSettings.provider === 'gemini' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Use Google Gemini AI
+            </button>
+          </div>
+
+          {aiSettings.provider === 'gemini' && (
+            <div className="space-y-3.5 pt-1">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-slate-700">Gemini API Key</span>
+                <input
+                  type="password"
+                  value={aiSettings.geminiApiKey}
+                  onChange={(e) => setAiSettings((s) => ({ ...s, geminiApiKey: e.target.value }))}
+                  placeholder="AIza..."
+                  autoComplete="off"
+                  className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-slate-700">AI Model</span>
+                <input
+                  type="text"
+                  value={aiSettings.geminiModel}
+                  onChange={(e) => setAiSettings((s) => ({ ...s, geminiModel: e.target.value }))}
+                  placeholder={DEFAULT_GEMINI_MODEL}
+                  className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+                />
+              </label>
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
+                <strong>Privacy note:</strong> Google&apos;s free Gemini plan may review uploaded
+                images to improve their AI. Hide private ID numbers if you prefer, or use Type
+                Myself.
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                saveAiSettings(aiSettings);
+                setAiSavedMsg('Saved on this device.');
+                toast({ message: 'AI settings saved on this device.', tone: 'success' });
+                setTimeout(() => setAiSavedMsg(null), 3000);
+              }}
+              className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+            >
+              Save AI Choice
+            </button>
+            {aiSavedMsg && <span className="text-xs text-emerald-700 font-medium">{aiSavedMsg}</span>}
           </div>
         </section>
-      )}
+      );
+    }
 
-      {/* Recently Deleted Link Card */}
-      <Link
-        to="/trash"
-        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-            <Trash2 className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900">Recently Deleted</div>
-            <div className="text-xs text-slate-500 tabular-nums">
-              {trashSupported
-                ? `${trashCount} deleted ${trashCount === 1 ? 'item' : 'items'} · kept for 30 days`
-                : 'Recover deleted reports within 30 days'}
+    if (section === 'storage') {
+      return (
+        <div className="space-y-4">
+          {/* Storage Usage */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                <HardDrive className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <h2 className="text-sm font-semibold text-slate-900">Space Used (Free 1 GB)</h2>
             </div>
-          </div>
-        </div>
-        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
-      </Link>
 
-      {/* Storage Usage */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <HardDrive className="w-5 h-5 text-teal-700" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-slate-900">Space Used (Free 1 GB)</h2>
-        </div>
-
-        {stats ? (
-          <>
-            <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  usagePercent > 85 ? 'bg-amber-500' : 'bg-teal-600'
-                }`}
-                style={{ width: `${Math.max(usagePercent, stats.bytes > 0 ? 1 : 0)}%` }}
-              />
-            </div>
-            <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-600 tabular-nums">
-              <span>
-                <strong>{formatBytes(stats.bytes)}</strong> used of 1.00 GB ({usagePercent.toFixed(1)}%)
-              </span>
-              <span>
-                {stats.members} people · {stats.documents} reports · {stats.files} files
-              </span>
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin" /> Checking space used…
-          </div>
-        )}
-      </section>
-
-      {/* Auto-Fill with AI */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-teal-700" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-slate-900">Auto-Fill with AI (Optional)</h2>
-        </div>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          When turned on, VaultMed reads uploaded reports and medicine photos to fill in the boxes
-          for you. You can always type everything yourself instead.
-        </p>
-
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setAiSettings((s) => ({ ...s, provider: 'manual' }))}
-            className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-              aiSettings.provider === 'manual' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Type Myself
-          </button>
-          <button
-            type="button"
-            onClick={() => setAiSettings((s) => ({ ...s, provider: 'gemini' }))}
-            className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-              aiSettings.provider === 'gemini' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Use Google Gemini AI
-          </button>
-        </div>
-
-        {aiSettings.provider === 'gemini' && (
-          <div className="space-y-3 pt-1">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-slate-700">Gemini API Key</span>
-              <input
-                type="password"
-                value={aiSettings.geminiApiKey}
-                onChange={(e) => setAiSettings((s) => ({ ...s, geminiApiKey: e.target.value }))}
-                placeholder="AIza..."
-                autoComplete="off"
-                className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-slate-700">AI Model</span>
-              <input
-                type="text"
-                value={aiSettings.geminiModel}
-                onChange={(e) => setAiSettings((s) => ({ ...s, geminiModel: e.target.value }))}
-                placeholder={DEFAULT_GEMINI_MODEL}
-                className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-              />
-            </label>
-            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
-              <strong>Privacy note:</strong> Google&apos;s free Gemini plan may review uploaded
-              images to improve their AI. Hide private ID numbers if you prefer, or use Type Myself.
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              saveAiSettings(aiSettings);
-              setAiSavedMsg('Saved on this device.');
-              setTimeout(() => setAiSavedMsg(null), 3000);
-            }}
-            className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-medium cursor-pointer"
-          >
-            Save AI Choice
-          </button>
-          {aiSavedMsg && <span className="text-xs text-emerald-700 font-medium">{aiSavedMsg}</span>}
-        </div>
-      </section>
-
-      {/* Save a Backup */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <Download className="w-5 h-5 text-teal-700" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-slate-900">Save a Backup</h2>
-        </div>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          Download a copy of all your family&apos;s reports and photos to your phone or computer
-          anytime.
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={() => void handleJsonExport()}
-            className="min-h-12 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-          >
-            {exporting === 'json' ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+            {stats ? (
+              <>
+                <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      usagePercent > 85 ? 'bg-amber-500' : 'bg-teal-600'
+                    }`}
+                    style={{ width: `${Math.max(usagePercent, stats.bytes > 0 ? 1 : 0)}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-600 tabular-nums">
+                  <span>
+                    <strong>{formatBytes(stats.bytes)}</strong> used of 1.00 GB (
+                    {usagePercent.toFixed(1)}%)
+                  </span>
+                  <span>
+                    {stats.members} people · {stats.documents} reports · {stats.files} files
+                  </span>
+                </div>
+              </>
             ) : (
-              <FileJson className="w-4 h-4 text-teal-700" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin" /> Checking space used…
+              </div>
             )}
-            Download List Only
-          </button>
+          </section>
 
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={() => void handleZipExport()}
-            className="min-h-12 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+          {/* Recently Deleted Link Card */}
+          <Link
+            to="/trash"
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
           >
-            {exporting === 'zip' ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <FileArchive className="w-4 h-4" aria-hidden="true" />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-slate-900">Recently Deleted</div>
+                <div className="text-xs text-slate-500 tabular-nums">
+                  {trashSupported
+                    ? `${trashCount} deleted ${trashCount === 1 ? 'item' : 'items'} · kept for 30 days`
+                    : 'Recover deleted reports within 30 days'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
+          </Link>
+
+          {/* Save a Backup */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                <Download className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Save a Backup</h2>
+                <p className="text-xs text-slate-500">
+                  Download a copy of all reports and photos anytime.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={exporting !== null}
+                onClick={() => void handleJsonExport()}
+                className="min-h-12 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {exporting === 'json' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileJson className="w-4 h-4 text-teal-700" aria-hidden="true" />
+                )}
+                Download List Only
+              </button>
+
+              <button
+                type="button"
+                disabled={exporting !== null}
+                onClick={() => void handleZipExport()}
+                className="min-h-12 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {exporting === 'zip' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileArchive className="w-4 h-4" aria-hidden="true" />
+                )}
+                Download Everything (ZIP)
+              </button>
+            </div>
+
+            {progress && (
+              <div className="rounded-xl bg-teal-50 border border-teal-200 p-3 text-xs text-teal-900 space-y-2">
+                <div>
+                  {progress.phase === 'metadata' && 'Preparing list…'}
+                  {progress.phase === 'files' &&
+                    `Downloading file ${progress.completed + 1} of ${progress.total}: ${progress.currentFile ?? ''}`}
+                  {progress.phase === 'zipping' && 'Packing everything into a ZIP file…'}
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-teal-200/70 vm-progress-indeterminate" />
+              </div>
             )}
-            Download Everything (ZIP)
-          </button>
+
+            {statusMessage && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+                {statusMessage}
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">
+                {error}
+              </div>
+            )}
+          </section>
+
+          {/* Saved for Offline Use */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                <Wifi className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <h2 className="text-sm font-semibold text-slate-900">Saved for Offline Use</h2>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              VaultMed keeps your family list, medicines, and latest{' '}
+              <span className="tabular-nums">{recentDocs.length}</span> reports ready even without
+              internet. Open any report and tap <strong>Save Offline</strong> to keep the PDF or
+              photo on this phone.
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span className="tabular-nums">
+                {pinnedDocs.length} saved offline (
+                {formatBytes(pinnedDocs.reduce((acc, p) => acc + p.totalBytes, 0))})
+                {lastSyncedAt
+                  ? ` · Updated ${new Date(lastSyncedAt).toLocaleTimeString('en-IN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleClearOffline()}
+                className="min-h-10 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Clear Offline Copies
+              </button>
+            </div>
+          </section>
         </div>
+      );
+    }
 
-        {progress && (
-          <div className="rounded-xl bg-teal-50 border border-teal-200 p-3 text-xs text-teal-900 space-y-1">
-            {progress.phase === 'metadata' && 'Preparing list…'}
-            {progress.phase === 'files' &&
-              `Downloading file ${progress.completed + 1} of ${progress.total}: ${progress.currentFile ?? ''}`}
-            {progress.phase === 'zipping' && 'Packing everything into a ZIP file…'}
+    // Help & Phone Tips
+    return (
+      <div className="space-y-4">
+        <Link
+          to="/help"
+          className="bg-white rounded-2xl border border-teal-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:bg-teal-50 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+              <HelpCircle className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900">Open Help &amp; Simple Guide</div>
+              <div className="text-xs text-slate-500">
+                Step-by-step instructions for family members.
+              </div>
+            </div>
           </div>
-        )}
+          <ChevronRight className="w-5 h-5 text-teal-700 shrink-0" aria-hidden="true" />
+        </Link>
 
-        {statusMessage && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
-            {statusMessage}
-          </div>
-        )}
-
-        {error && (
-          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">
-            {error}
-          </div>
-        )}
-      </section>
-
-      {/* Saved for Offline Use */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <Wifi className="w-5 h-5 text-teal-700" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-slate-900">Saved for Offline Use</h2>
-        </div>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          VaultMed keeps your family list, medicines, and latest{' '}
-          <span className="tabular-nums">{recentDocs.length}</span> reports ready even without
-          internet. Open any report and tap <strong>Save Offline</strong> to keep the PDF or photo on
-          this phone.
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <span className="tabular-nums">
-            {pinnedDocs.length} saved offline (
-            {formatBytes(pinnedDocs.reduce((acc, p) => acc + p.totalBytes, 0))})
-            {lastSyncedAt
-              ? ` · Updated ${new Date(lastSyncedAt).toLocaleTimeString('en-IN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}`
-              : ''}
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleClearOffline()}
-            className="min-h-10 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Clear Offline Copies
-          </button>
-        </div>
-      </section>
-
-      {/* Phone Tips */}
-      <section className="bg-slate-100/70 rounded-2xl border border-slate-200 p-4 text-xs text-slate-600 space-y-2 leading-relaxed">
-        <p>
-          <strong>Android:</strong> Add VaultMed to your home screen. After that, you can share a
-          report PDF from WhatsApp straight to VaultMed.
-        </p>
-        <p>
-          <strong>iPhone / iPad:</strong> Open VaultMed in Safari and tap{' '}
-          <strong>Share → Add to Home Screen</strong> to use it like a normal app.
-        </p>
-        <details className="pt-1">
-          <summary className="cursor-pointer font-medium text-slate-700">Technical Info</summary>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Free Supabase databases pause after 7 days of no activity. The automatic workflow in{' '}
-            <code>.github/workflows/keep-supabase-awake.yml</code> keeps it active.
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 text-xs text-slate-600 space-y-3 leading-relaxed">
+          <h2 className="text-sm font-semibold text-slate-900">Install as a Phone App</h2>
+          <p>
+            <strong>Android:</strong> Tap <strong>Install</strong> at the top of Home (or browser
+            menu → Add to Home screen). After that, you can share report PDFs from WhatsApp straight
+            to VaultMed.
           </p>
-        </details>
-      </section>
+          <p>
+            <strong>iPhone / iPad:</strong> Open VaultMed in Safari and tap{' '}
+            <strong>Share → Add to Home Screen</strong> to use it like a normal app and turn on
+            alerts.
+          </p>
+          <details className="pt-2 border-t border-slate-100">
+            <summary className="cursor-pointer font-medium text-slate-700">Technical Info</summary>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Free Supabase databases pause after 7 days of no activity. The automatic workflow in{' '}
+              <code>.github/workflows/keep-supabase-awake.yml</code> keeps it active.
+            </p>
+          </details>
+        </section>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      {mobileSection ? (
+        <div className="flex items-center gap-3 lg:hidden">
+          <button
+            type="button"
+            onClick={() => openSection(null)}
+            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
+            aria-label="Back to Settings"
+          >
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-900 truncate">{activeNavMeta.title}</h1>
+            <p className="text-xs text-slate-500 truncate">{activeNavMeta.subtitle}</p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className={mobileSection ? 'hidden lg:block' : 'block'}>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Settings</h1>
+        <p className="text-xs sm:text-sm text-slate-500">
+          Pick a section below to customize VaultMed.
+        </p>
+      </div>
+
+      {/* Responsive Hub (Mobile: compact drill-in list | Desktop: 2-column split) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 items-start">
+        {/* Left Navigation Column (Hidden on mobile when viewing a sub-section) */}
+        <div className={`space-y-3 ${mobileSection ? 'hidden lg:block' : 'block'}`}>
+          {/* Compact Account Card */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500">Signed in</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                      isAdmin
+                        ? 'bg-teal-50 border-teal-200 text-teal-800'
+                        : 'bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {isAdmin ? 'Admin' : 'Family'}
+                  </span>
+                </div>
+                <div className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                  {user?.email}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="w-full min-h-10 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" /> Sign Out
+            </button>
+          </section>
+
+          {/* Pending Requests Shortcut (Admin, mobile hub) */}
+          {isAdmin && pendingRequests.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openSection('family')}
+              className="w-full text-left rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 flex items-center justify-between gap-2 text-xs text-teal-900 hover:bg-teal-100 cursor-pointer lg:hidden"
+            >
+              <span className="font-semibold">
+                {pendingRequests.length}{' '}
+                {pendingRequests.length === 1 ? 'person is' : 'people are'} waiting for approval
+              </span>
+              <span className="font-semibold text-teal-700 shrink-0">Review →</span>
+            </button>
+          )}
+
+          {/* Category Menu */}
+          <nav
+            aria-label="Settings sections"
+            className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const activeDesktop = desktopSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openSection(item.id)}
+                  className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors min-h-14 ${
+                    activeDesktop
+                      ? 'lg:bg-teal-50 lg:text-teal-900 hover:bg-slate-50'
+                      : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        activeDesktop
+                          ? 'bg-teal-50 text-teal-700 lg:bg-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900 truncate">
+                          {item.title}
+                        </span>
+                        {item.badge !== undefined && item.badge > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[10px] font-bold tabular-nums leading-none">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 truncate mt-0.5">{item.subtitle}</div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Right Detail Panel */}
+        <div className={mobileSection ? 'block' : 'hidden lg:block'}>
+          {renderSection(desktopSection)}
+        </div>
+      </div>
     </div>
   );
 }

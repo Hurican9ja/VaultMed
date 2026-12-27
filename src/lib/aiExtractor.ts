@@ -202,9 +202,11 @@ async function callGemini(
     })),
   );
 
-  const model = encodeURIComponent(settings.geminiModel || DEFAULT_GEMINI_MODEL);
+  const modelName = (settings.geminiModel || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
+  const apiKey = settings.geminiApiKey.trim();
+  const model = encodeURIComponent(modelName);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-    settings.geminiApiKey,
+    apiKey,
   )}`;
 
   const res = await fetch(endpoint, {
@@ -225,9 +227,19 @@ async function callGemini(
 
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '');
-    throw new Error(
-      `Gemini API error (${res.status}): ${bodyText.slice(0, 220) || res.statusText}`,
-    );
+    let parsedMessage = '';
+    try {
+      const parsedErr = JSON.parse(bodyText) as { error?: { message?: unknown; status?: unknown } };
+      if (typeof parsedErr?.error?.message === 'string') {
+        parsedMessage = parsedErr.error.message.trim();
+      } else if (typeof parsedErr?.error?.status === 'string') {
+        parsedMessage = parsedErr.error.status.trim();
+      }
+    } catch {
+      parsedMessage = bodyText.trim();
+    }
+    const detail = (parsedMessage || res.statusText || 'Request failed').slice(0, 160);
+    throw new Error(`Gemini API error (${res.status}): ${detail}`);
   }
 
   const json = (await res.json()) as {

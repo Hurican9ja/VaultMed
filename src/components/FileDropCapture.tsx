@@ -5,6 +5,7 @@ import {
   Camera,
   FileText,
   FileUp,
+  Loader2,
   RotateCw,
   Trash2,
   UploadCloud,
@@ -124,9 +125,17 @@ export function FileDropCapture({
       </div>
 
       {processing && (
-        <p className="text-xs text-teal-700 font-medium">
-          Making photos smaller so they upload fast…
-        </p>
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 space-y-2"
+        >
+          <div className="flex items-center gap-2 text-xs font-medium text-teal-900">
+            <Loader2 className="w-4 h-4 animate-spin text-teal-700 shrink-0" aria-hidden="true" />
+            <span>Preparing photos for fast upload…</span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-teal-200/70 vm-progress-indeterminate" />
+        </div>
       )}
 
       {files.length > 0 && (

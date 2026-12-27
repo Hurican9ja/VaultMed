@@ -192,6 +192,60 @@ html.dark .vm-toast {
   }
 }
 
+/* Smooth upload / AI processing animations */
+@keyframes vm-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes vm-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.vm-progress-indeterminate {
+  position: relative;
+  overflow: hidden;
+}
+
+.vm-progress-indeterminate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  border-radius: 9999px;
+  background-color: var(--vm-accent);
+  animation: vm-indeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.vm-shimmer-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vm-shimmer-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.28) 50%,
+    transparent 100%
+  );
+  animation: vm-shimmer 1.3s ease-in-out infinite;
+}
+
 /* Primary Theme Accent (maps legacy teal-* utilities across all 43 palettes) */
 .bg-teal-700 { background-color: var(--vm-accent); }
 .bg-teal-600 { background-color: var(--vm-accent); }
