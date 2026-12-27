@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildWhatsAppRequestUrl } from './accessRequests';
+import {
+  deriveSupabaseAuthStorageKey,
+  isAuthCallbackUrl,
+  isRetryableAuthError,
+  parseStoredSupabaseSession,
+} from './authBoot';
 import { parseExtractedDocumentJson, parseExtractedStripJson } from './aiExtractor';
 import { buildBackupFilePath, buildBackupManifest } from './backup';
 import { buildFollowUpIcs } from './calendar';
@@ -581,5 +587,63 @@ describe('Phase 6: 43 theme palettes and Google Fonts helpers', () => {
       'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap',
     );
     expect(buildGoogleFontCssUrl('Lora', 'HbA1c 6.8%')).toContain('&text=HbA1c%206.8%25');
+  });
+});
+
+describe('authBoot helpers', () => {
+  it('derives the Supabase auth storage key from valid URLs only', () => {
+    expect(deriveSupabaseAuthStorageKey('https://abc123xyz.supabase.co')).toBe(
+      'sb-abc123xyz-auth-token',
+    );
+    expect(deriveSupabaseAuthStorageKey(undefined)).toBeNull();
+    expect(deriveSupabaseAuthStorageKey('not-a-url')).toBeNull();
+  });
+
+  it('detects OAuth and magic-link callback URLs without false positives', () => {
+    expect(isAuthCallbackUrl('?code=abc123', '')).toBe(true);
+    expect(isAuthCallbackUrl('?token_hash=xyz', '')).toBe(true);
+    expect(isAuthCallbackUrl('', '#access_token=abc&refresh_token=def')).toBe(true);
+    expect(isAuthCallbackUrl('', '#error=access_denied')).toBe(true);
+    expect(isAuthCallbackUrl('?from=share', '')).toBe(false);
+    expect(isAuthCallbackUrl('', '')).toBe(false);
+  });
+
+  it('parses valid stored sessions and rejects incomplete or corrupt JSON', () => {
+    const validRaw = JSON.stringify({
+      access_token: 'tok-access',
+      refresh_token: 'tok-refresh',
+      user: { id: 'user-1', email: 'family@example.com' },
+    });
+    expect(parseStoredSupabaseSession(validRaw)?.user.id).toBe('user-1');
+
+    const wrappedRaw = JSON.stringify({
+      currentSession: {
+        access_token: 'tok-access-2',
+        refresh_token: 'tok-refresh-2',
+        user: { id: 'user-2', email: 'member@example.com' },
+      },
+    });
+    expect(parseStoredSupabaseSession(wrappedRaw)?.user.email).toBe('member@example.com');
+
+    expect(parseStoredSupabaseSession(null)).toBeNull();
+    expect(parseStoredSupabaseSession('{bad json')).toBeNull();
+    expect(
+      parseStoredSupabaseSession(
+        JSON.stringify({ access_token: 'only-access', user: { id: 'u1', email: 'a@b.com' } }),
+      ),
+    ).toBeNull();
+    expect(
+      parseStoredSupabaseSession(
+        JSON.stringify({ access_token: 'a', refresh_token: 'r', user: { email: 'a@b.com' } }),
+      ),
+    ).toBeNull();
+  });
+
+  it('distinguishes retryable network errors from real auth rejections', () => {
+    expect(isRetryableAuthError({ name: 'AuthRetryableFetchError', status: 0 })).toBe(true);
+    expect(isRetryableAuthError(new Error('Failed to fetch'))).toBe(true);
+    expect(isRetryableAuthError({ status: 0, message: 'offline' })).toBe(true);
+    expect(isRetryableAuthError({ status: 400, message: 'invalid_grant' })).toBe(false);
+    expect(isRetryableAuthError(null)).toBe(false);
   });
 });

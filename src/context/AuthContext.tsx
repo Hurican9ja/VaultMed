@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  isAuthCallbackUrl,
+  isRetryableAuthError,
+  parseStoredSupabaseSession,
+} from '../lib/authBoot';
+import { isSupabaseConfigured, supabase, supabaseAuthStorageKey } from '../lib/supabase';
 import { clearSignedUrlCache } from '../lib/storage';
 import type { AllowedEmailRole } from '../lib/types';
 
@@ -85,14 +90,96 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+interface InitialAuthBoot {
+  session: Session | null;
+  authLoading: boolean;
+  allowlistStatus: AllowlistStatus;
+  isAdmin: boolean;
+  verifiedUserId: string | null;
+  optimisticBoot: boolean;
+}
+
+function readInitialAuthBoot(): InitialAuthBoot {
+  if (!isSupabaseConfigured || typeof window === 'undefined') {
+    return {
+      session: null,
+      authLoading: false,
+      allowlistStatus: 'idle',
+      isAdmin: false,
+      verifiedUserId: null,
+      optimisticBoot: false,
+    };
+  }
+
+  const callbackPending = isAuthCallbackUrl(window.location.search, window.location.hash);
+  let storedSession: Session | null = null;
+  if (!callbackPending && supabaseAuthStorageKey) {
+    try {
+      storedSession = parseStoredSupabaseSession(localStorage.getItem(supabaseAuthStorageKey));
+    } catch {
+      storedSession = null;
+    }
+  }
+
+  const cachedAllowlist = readCachedAllowlist();
+
+  // Case A: Returning verified user — open app shell on frame 1 while refreshing in background
+  if (
+    !callbackPending &&
+    storedSession &&
+    cachedAllowlist &&
+    cachedAllowlist.userId === storedSession.user.id
+  ) {
+    return {
+      session: storedSession,
+      authLoading: false,
+      allowlistStatus: 'allowed',
+      isAdmin: cachedAllowlist.role === 'admin',
+      verifiedUserId: storedSession.user.id,
+      optimisticBoot: true,
+    };
+  }
+
+  // Case B: Clean logged-out visit — open Login screen immediately with zero spinner flash
+  if (!callbackPending && !storedSession) {
+    return {
+      session: null,
+      authLoading: false,
+      allowlistStatus: 'idle',
+      isAdmin: false,
+      verifiedUserId: null,
+      optimisticBoot: false,
+    };
+  }
+
+  // Case C: OAuth callback exchange in progress or stored session without allowlist cache
+  return {
+    session: null,
+    authLoading: true,
+    allowlistStatus: 'idle',
+    isAdmin: false,
+    verifiedUserId: null,
+    optimisticBoot: false,
+  };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
-  const [allowlistStatus, setAllowlistStatus] = useState<AllowlistStatus>('idle');
+  const initialBootRef = useRef<InitialAuthBoot | null>(null);
+  if (initialBootRef.current === null) {
+    initialBootRef.current = readInitialAuthBoot();
+  }
+  const initialBoot = initialBootRef.current;
+
+  const [session, setSession] = useState<Session | null>(initialBoot.session);
+  const [authLoading, setAuthLoading] = useState(initialBoot.authLoading);
+  const [allowlistStatus, setAllowlistStatus] = useState<AllowlistStatus>(
+    initialBoot.allowlistStatus,
+  );
   const [allowlistError, setAllowlistError] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => readCachedAllowlist()?.role === 'admin');
+  const [isAdmin, setIsAdmin] = useState<boolean>(initialBoot.isAdmin);
   const [adminSchemaReady, setAdminSchemaReady] = useState<boolean>(true);
-  const verifiedUserIdRef = useRef<string | null>(null);
+  const verifiedUserIdRef = useRef<string | null>(initialBoot.verifiedUserId);
+  const optimisticBootRef = useRef<boolean>(initialBoot.optimisticBoot);
 
   const checkAllowlist = useCallback(
     async (activeSession: Session | null, options: { silent?: boolean } = {}) => {
@@ -213,37 +300,93 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let mounted = true;
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
+    const clearSessionState = () => {
+      optimisticBootRef.current = false;
+      verifiedUserIdRef.current = null;
+      clearCachedAllowlist();
+      clearSignedUrlCache();
+      setSession(null);
+      setIsAdmin(false);
+      setAllowlistStatus('idle');
+      setAllowlistError(null);
+      setAuthLoading(false);
+    };
+
+    const hydrateFromSupabase = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
         if (!mounted) return;
-        setSession(data.session);
-        setAuthLoading(false);
-        void checkAllowlist(data.session);
-      })
-      .catch(() => {
+
+        if (data.session) {
+          optimisticBootRef.current = false;
+          setSession(data.session);
+          setAuthLoading(false);
+          const sameUser = data.session.user.id === verifiedUserIdRef.current;
+          void checkAllowlist(data.session, { silent: sameUser });
+          return;
+        }
+
+        const offlineOrTransient =
+          (typeof navigator !== 'undefined' && !navigator.onLine) || isRetryableAuthError(error);
+        if (optimisticBootRef.current && offlineOrTransient) {
+          // Keep returning verified user inside VaultMed so offline hospital records remain accessible
+          setAuthLoading(false);
+          return;
+        }
+
+        clearSessionState();
+      } catch (err) {
         if (!mounted) return;
+        const offlineOrTransient =
+          (typeof navigator !== 'undefined' && !navigator.onLine) || isRetryableAuthError(err);
+        if (optimisticBootRef.current && offlineOrTransient) {
+          setAuthLoading(false);
+          return;
+        }
         setAuthLoading(false);
-      });
+      }
+    };
+
+    void hydrateFromSupabase();
+
+    const handleOnline = () => {
+      if (optimisticBootRef.current) {
+        void hydrateFromSupabase();
+      }
+    };
+    window.addEventListener('online', handleOnline);
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
-      setSession(nextSession);
-      if (!nextSession) {
-        verifiedUserIdRef.current = null;
-        clearSignedUrlCache();
-        setAllowlistStatus('idle');
-        setAllowlistError(null);
-      } else {
-        const sameUser = nextSession.user.id === verifiedUserIdRef.current;
-        void checkAllowlist(nextSession, { silent: sameUser });
+      if (event === 'SIGNED_OUT') {
+        clearSessionState();
+        return;
       }
+      if (!nextSession) {
+        if (
+          event === 'INITIAL_SESSION' &&
+          optimisticBootRef.current &&
+          typeof navigator !== 'undefined' &&
+          !navigator.onLine
+        ) {
+          return;
+        }
+        clearSessionState();
+        return;
+      }
+
+      optimisticBootRef.current = false;
+      setSession(nextSession);
+      setAuthLoading(false);
+      const sameUser = nextSession.user.id === verifiedUserIdRef.current;
+      void checkAllowlist(nextSession, { silent: sameUser });
     });
 
     return () => {
       mounted = false;
+      window.removeEventListener('online', handleOnline);
       subscription.unsubscribe();
     };
   }, [checkAllowlist]);
