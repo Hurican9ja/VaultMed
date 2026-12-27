@@ -257,7 +257,7 @@ export function AppearanceSection() {
         <div className="space-y-2.5">
           <div className="relative">
             <Search
-              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
             <input
@@ -266,7 +266,7 @@ export function AppearanceSection() {
               onChange={(e) => setThemeQuery(e.target.value)}
               placeholder="Search themes (e.g. Jaipur, Catppuccin, Dracula)…"
               aria-label="Search themes"
-              className="w-full min-h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm"
+              className="w-full min-h-11 pl-10 pr-3 rounded-xl border border-slate-200 text-sm"
             />
           </div>
 
@@ -410,7 +410,7 @@ export function AppearanceSection() {
         <div className="space-y-2.5">
           <div className="relative">
             <Search
-              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
             <input
@@ -422,7 +422,7 @@ export function AppearanceSection() {
               }}
               placeholder="Search fonts or type any Google Font name…"
               aria-label="Search Google Fonts"
-              className="w-full min-h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm"
+              className="w-full min-h-11 pl-10 pr-3 rounded-xl border border-slate-200 text-sm"
             />
           </div>
 

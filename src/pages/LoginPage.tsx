@@ -121,8 +121,8 @@ export function LoginPage() {
         </div>
 
         {step === 'email' ? (
-          <form onSubmit={(e) => void handleSendOtp(e)} className="space-y-3">
-            <label className="block space-y-1.5">
+          <form onSubmit={(e) => void handleSendOtp(e)} className="space-y-4">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-700">Family email</span>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -146,7 +146,7 @@ export function LoginPage() {
             </button>
           </form>
         ) : (
-          <form onSubmit={(e) => void handleVerifyOtp(e)} className="space-y-3">
+          <form onSubmit={(e) => void handleVerifyOtp(e)} className="space-y-4">
             <div className="text-xs text-slate-600">
               Sent to <strong>{email}</strong>.{' '}
               <button
@@ -161,7 +161,7 @@ export function LoginPage() {
                 Change
               </button>
             </div>
-            <label className="block space-y-1.5">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-700">6-digit code</span>
               <input
                 type="text"

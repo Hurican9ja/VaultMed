@@ -813,7 +813,7 @@ export function SettingsPage() {
 
         {aiSettings.provider === 'gemini' && (
           <div className="space-y-3 pt-1">
-            <label className="block space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-slate-700">Gemini API Key</span>
               <input
                 type="password"
@@ -824,7 +824,7 @@ export function SettingsPage() {
                 className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
               />
             </label>
-            <label className="block space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-slate-700">AI Model</span>
               <input
                 type="text"

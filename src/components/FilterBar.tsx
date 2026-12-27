@@ -146,7 +146,7 @@ export function FilterBar({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <label className="space-y-1 text-xs font-medium text-slate-700">
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-700">
               <span>Type of Report</span>
               <select
                 value={filters.docType ?? ''}
@@ -162,7 +162,7 @@ export function FilterBar({
               </select>
             </label>
 
-            <label className="space-y-1 text-xs font-medium text-slate-700">
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-700">
               <span>Test Name</span>
               <input
                 list="common-test-tags"
@@ -178,7 +178,7 @@ export function FilterBar({
               </datalist>
             </label>
 
-            <label className="space-y-1 text-xs font-medium text-slate-700">
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-700">
               <span>From</span>
               <input
                 type="date"
@@ -188,7 +188,7 @@ export function FilterBar({
               />
             </label>
 
-            <label className="space-y-1 text-xs font-medium text-slate-700">
+            <label className="flex flex-col gap-1.5 text-xs font-medium text-slate-700">
               <span>To</span>
               <input
                 type="date"

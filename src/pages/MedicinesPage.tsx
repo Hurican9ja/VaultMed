@@ -678,7 +678,7 @@ export function MedicinesPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">Medicine Name *</span>
               <input
                 type="text"
@@ -690,7 +690,7 @@ export function MedicinesPage() {
               />
             </label>
 
-            <label className="space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">Ingredients (optional)</span>
               <input
                 type="text"
@@ -701,7 +701,7 @@ export function MedicinesPage() {
               />
             </label>
 
-            <label className="space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">Dose / Power (optional)</span>
               <input
                 type="text"
@@ -712,7 +712,7 @@ export function MedicinesPage() {
               />
             </label>
 
-            <label className="space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">Type</span>
               <select
                 value={form.form}
@@ -756,7 +756,7 @@ export function MedicinesPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">Before or after food?</span>
               <select
                 value={form.food_note}
@@ -771,7 +771,7 @@ export function MedicinesPage() {
               </select>
             </label>
 
-            <label className="space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">What is it for? (optional)</span>
               <input
                 list="medicine-condition-chips"
@@ -789,7 +789,7 @@ export function MedicinesPage() {
           </div>
 
           {memberPrescriptions.length > 0 && (
-            <label className="block space-y-1">
+            <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-800">
                 Link to a Prescription (optional)
               </span>
@@ -810,7 +810,7 @@ export function MedicinesPage() {
             </label>
           )}
 
-          <label className="block space-y-1">
+          <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-slate-800">Extra Note (optional)</span>
             <input
               type="text"

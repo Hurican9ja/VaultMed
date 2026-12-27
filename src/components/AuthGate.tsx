@@ -209,8 +209,8 @@ function DeniedAccessScreen() {
               </p>
             </div>
 
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-              <label className="block space-y-1">
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+              <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-slate-700">
                   Your Name or Relation (optional)
                 </span>
@@ -224,7 +224,7 @@ function DeniedAccessScreen() {
                 />
               </label>
 
-              <label className="block space-y-1">
+              <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-slate-700">Short Note (optional)</span>
                 <input
                   type="text"

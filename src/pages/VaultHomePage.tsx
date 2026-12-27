@@ -264,7 +264,7 @@ export function VaultHomePage() {
   };
 
   return (
-    <div className={`space-y-4 ${selectMode ? 'pb-20 md:pb-16' : ''}`}>
+    <div className={`space-y-4 ${selectMode ? 'pb-24 md:pb-16' : ''}`}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -331,7 +331,7 @@ export function VaultHomePage() {
 
       {/* Sticky Unified Search Bar + Family Strip */}
       <div className="sticky top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 bg-slate-50/95 backdrop-blur space-y-2.5">
-        <div className="flex items-center gap-1.5 rounded-2xl border border-slate-300 bg-white pl-3 pr-1.5 py-1 shadow-xs focus-within:border-teal-700 focus-within:ring-2 focus-within:ring-teal-600/20">
+        <div className="flex items-center gap-1.5 rounded-2xl border border-slate-300 bg-white pl-3.5 pr-1.5 py-1.5 shadow-xs focus-within:border-teal-700 focus-within:ring-2 focus-within:ring-teal-600/20">
           <Search className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
           <input
             type="search"
@@ -667,7 +667,7 @@ export function VaultHomePage() {
 
       {/* Multi-Select Floating Action Bar */}
       {selectMode && selectedDocs.length > 0 && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
+        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
           <span className="text-xs font-semibold text-slate-900 tabular-nums">
             {selectedDocs.length} selected
           </span>

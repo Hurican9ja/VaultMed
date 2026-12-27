@@ -1385,7 +1385,7 @@ export function UploadPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1">
+                <label className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-slate-800">Date on Report</span>
                     <button
@@ -1404,7 +1404,7 @@ export function UploadPage() {
                   />
                 </label>
 
-                <label className="space-y-1">
+                <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-slate-800">Next Visit Date (optional)</span>
                   <input
                     type="date"
@@ -1414,7 +1414,7 @@ export function UploadPage() {
                   />
                 </label>
 
-                <label className="space-y-1">
+                <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-slate-800">Doctor&apos;s Name</span>
                   <input
                     type="text"
@@ -1425,7 +1425,7 @@ export function UploadPage() {
                   />
                 </label>
 
-                <label className="space-y-1">
+                <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-slate-800">Hospital / Clinic / Lab</span>
                   <input
                     type="text"
@@ -1436,7 +1436,7 @@ export function UploadPage() {
                   />
                 </label>
 
-                <label className="space-y-1">
+                <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-slate-800">Name Printed on Report (optional)</span>
                   <input
                     type="text"
@@ -1447,7 +1447,7 @@ export function UploadPage() {
                   />
                 </label>
 
-                <label className="space-y-1">
+                <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-slate-800">City (optional)</span>
                   <input
                     type="text"

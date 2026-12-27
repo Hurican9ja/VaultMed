@@ -193,7 +193,7 @@ export function MembersPage() {
             </button>
           </div>
 
-          <label className="block space-y-1.5">
+          <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-slate-800">Full Name *</span>
             <input
               type="text"
@@ -221,7 +221,7 @@ export function MembersPage() {
             onChange={(conditions) => setForm((f) => ({ ...f, conditions }))}
           />
 
-          <label className="block space-y-1.5">
+          <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-slate-800">Important Info (optional)</span>
             <textarea
               rows={2}
