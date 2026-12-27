@@ -168,6 +168,30 @@ form.bg-white,
   box-shadow: var(--vm-card-shadow);
 }
 
+/* Opaque theme-native floating notifications */
+.vm-toast {
+  background-color: var(--vm-surface-elevated);
+  color: var(--vm-text);
+  border: 1px solid var(--vm-border-strong);
+  box-shadow: 0 12px 30px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.08);
+  animation: vm-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark .vm-toast {
+  box-shadow: 0 16px 36px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+@keyframes vm-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* Primary Theme Accent (maps legacy teal-* utilities across all 43 palettes) */
 .bg-teal-700 { background-color: var(--vm-accent); }
 .bg-teal-600 { background-color: var(--vm-accent); }

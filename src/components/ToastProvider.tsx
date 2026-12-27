@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -16,6 +17,7 @@ export interface ToastInput {
   durationMs?: number;
   actionLabel?: string;
   onAction?: () => void;
+  replaceKey?: string;
 }
 
 interface ToastItem extends ToastInput {
@@ -34,29 +36,60 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const nextIdRef = useRef(1);
   const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
-  const dismiss = useCallback((id: number) => {
+  const clearTimer = useCallback((id: number) => {
     const timer = timersRef.current.get(id);
     if (timer) {
       clearTimeout(timer);
       timersRef.current.delete(id);
     }
-    setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const dismiss = useCallback(
+    (id: number) => {
+      clearTimer(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+    },
+    [clearTimer],
+  );
 
   const toast = useCallback(
     (input: ToastInput) => {
       const id = nextIdRef.current++;
       const tone = input.tone ?? 'info';
-      const duration = input.durationMs ?? (input.onAction ? 6000 : 3800);
+      const duration = input.durationMs ?? (input.onAction ? 6000 : 3500);
 
-      setItems((prev) => [...prev.slice(-2), { ...input, id, tone }]);
+      setItems((prev) => {
+        const replaced = input.replaceKey
+          ? prev.filter((item) => item.replaceKey === input.replaceKey)
+          : [];
+        for (const item of replaced) {
+          clearTimer(item.id);
+        }
+        const filtered = input.replaceKey
+          ? prev.filter((item) => item.replaceKey !== input.replaceKey)
+          : prev;
+        const combined = [...filtered, { ...input, id, tone }];
+        const overflow = combined.slice(0, Math.max(0, combined.length - 2));
+        for (const item of overflow) {
+          clearTimer(item.id);
+        }
+        return combined.slice(-2);
+      });
 
       const timer = setTimeout(() => {
         dismiss(id);
       }, duration);
       timersRef.current.set(id, timer);
     },
-    [dismiss],
+    [clearTimer, dismiss],
   );
 
   return (
@@ -65,27 +98,44 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-0 bottom-20 md:bottom-6 z-50 flex flex-col items-center gap-2 px-4 print:hidden"
+        className="pointer-events-none fixed z-50 bottom-24 right-3 left-3 sm:left-auto sm:right-5 md:bottom-6 md:right-6 flex flex-col items-end gap-2.5 sm:w-[360px] sm:max-w-[calc(100vw-2.5rem)] print:hidden"
       >
         {items.map((item) => (
           <div
             key={item.id}
-            className={`pointer-events-auto max-w-md w-full rounded-2xl border shadow-lg px-4 py-3 flex items-center gap-2.5 text-sm ${
-              item.tone === 'error'
-                ? 'bg-rose-50 border-rose-200 text-rose-900'
-                : item.tone === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-white border-slate-200 text-slate-900'
-            }`}
+            className="pointer-events-auto relative overflow-hidden w-full vm-toast rounded-2xl pl-4 pr-2.5 py-2.5 flex items-center gap-3 text-sm"
           >
-            {item.tone === 'error' ? (
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" aria-hidden="true" />
-            ) : item.tone === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" aria-hidden="true" />
-            ) : (
-              <Info className="w-4 h-4 shrink-0 text-teal-600" aria-hidden="true" />
-            )}
-            <span className="flex-1 min-w-0 leading-snug">{item.message}</span>
+            <span
+              aria-hidden="true"
+              className={`absolute inset-y-0 left-0 w-1 ${
+                item.tone === 'error'
+                  ? 'bg-rose-500'
+                  : item.tone === 'success'
+                    ? 'bg-emerald-500'
+                    : 'bg-teal-600'
+              }`}
+            />
+            <span
+              aria-hidden="true"
+              className={`w-8 h-8 rounded-xl shrink-0 flex items-center justify-center ${
+                item.tone === 'error'
+                  ? 'bg-rose-50 text-rose-600'
+                  : item.tone === 'success'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-teal-50 text-teal-700'
+              }`}
+            >
+              {item.tone === 'error' ? (
+                <AlertCircle className="w-4 h-4" />
+              ) : item.tone === 'success' ? (
+                <CheckCircle2 className="w-4 h-4" />
+              ) : (
+                <Info className="w-4 h-4" />
+              )}
+            </span>
+            <span className="flex-1 min-w-0 font-medium text-slate-900 leading-snug">
+              {item.message}
+            </span>
             {item.actionLabel && item.onAction && (
               <button
                 type="button"
@@ -93,7 +143,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   item.onAction?.();
                   dismiss(item.id);
                 }}
-                className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 cursor-pointer"
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 cursor-pointer transition-colors"
               >
                 {item.actionLabel}
               </button>
@@ -101,10 +151,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(item.id)}
-              className="shrink-0 min-w-10 min-h-10 rounded-lg hover:bg-black/5 flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer"
+              className="shrink-0 min-w-9 min-h-9 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
               aria-label="Dismiss notification"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         ))}

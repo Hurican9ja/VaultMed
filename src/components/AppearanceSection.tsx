@@ -143,7 +143,12 @@ export function AppearanceSection() {
   const handleSelectTheme = (preset: ThemePreset) => {
     setThemePreset(preset.id);
     setActiveThemeId(preset.id);
-    toast({ message: `Applied ${preset.name} theme.`, tone: 'success' });
+    toast({
+      message: `Applied ${preset.name} theme.`,
+      tone: 'success',
+      replaceKey: 'appearance-theme',
+      durationMs: 2400,
+    });
   };
 
   const handleResetTheme = () => {
@@ -151,19 +156,34 @@ export function AppearanceSection() {
       activePreset.mode === 'dark' ? DEFAULT_DARK_THEME_ID : DEFAULT_LIGHT_THEME_ID;
     const preset = setThemePreset(target);
     setActiveThemeId(preset.id);
-    toast({ message: `Reset to ${preset.name} theme.`, tone: 'info' });
+    toast({
+      message: `Reset to ${preset.name} theme.`,
+      tone: 'info',
+      replaceKey: 'appearance-theme',
+      durationMs: 2400,
+    });
   };
 
   const handleApplyFont = (family: string) => {
     const applied = setFont(family);
     setActiveFont(applied);
-    toast({ message: `Applied "${applied}" font.`, tone: 'success' });
+    toast({
+      message: `Applied "${applied}" font.`,
+      tone: 'success',
+      replaceKey: 'appearance-font',
+      durationMs: 2400,
+    });
   };
 
   const handleResetFont = () => {
     const applied = resetFont();
     setActiveFont(applied);
-    toast({ message: `Reset font to ${DEFAULT_FONT_FAMILY}.`, tone: 'info' });
+    toast({
+      message: `Reset font to ${DEFAULT_FONT_FAMILY}.`,
+      tone: 'info',
+      replaceKey: 'appearance-font',
+      durationMs: 2400,
+    });
   };
 
   return (
