@@ -75,7 +75,7 @@ SPA route fallback and cache headers are configured in [`vercel.json`](vercel.js
 
 ### Optional Hosting Environment Variables
 - `GEMINI_API_KEY` — Google Gemini API key (**server-side only**, mark as secret). Automatically turns **Auto-Fill with AI** ON for every approved family member via `/api/ai-extract` without exposing the key in browser JavaScript.
-- `GEMINI_MODEL` — Optional model override (defaults to `gemini-2.5-flash`).
+- `GEMINI_MODEL` — Optional model override (defaults to `gemini-3.5-flash-lite`).
 - `RESEND_API_KEY` — [Resend](https://resend.com) API key (free tier: 100 emails/day) to enable email alerts for new access requests.
 - `ADMIN_NOTIFY_EMAIL` — Destination email address for access-request alerts.
 - `RESEND_FROM_EMAIL` — Sender address override (defaults to `VaultMed <onboarding@resend.dev>`).

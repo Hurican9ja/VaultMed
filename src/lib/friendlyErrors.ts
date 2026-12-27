@@ -32,7 +32,7 @@ export function toFriendlyErrorMessage(
   }
 
   if (/\(404\)|not found for api version|model.*not found/i.test(raw)) {
-    return 'That AI model name wasn’t found. Switch to gemini-2.5-flash in Settings → Auto-Fill with AI.';
+    return 'That AI model name wasn’t found. Switch to gemini-3.5-flash-lite in Settings → Auto-Fill with AI.';
   }
 
   if (/unable to process input image|unsupported mime|invalid argument/i.test(raw)) {

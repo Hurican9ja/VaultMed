@@ -67,13 +67,14 @@ export function getAiSettings(): AiSettings {
     }
     const parsed = JSON.parse(raw) as Partial<AiSettings>;
     const localKey = typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey.trim() : '';
+    const savedModel = typeof parsed.geminiModel === 'string' ? parsed.geminiModel.trim() : '';
+    // Automatically upgrade legacy deprecated 2.5 flash default stored on existing devices
+    const normalizedModel =
+      !savedModel || savedModel === 'gemini-2.5-flash' ? DEFAULT_GEMINI_MODEL : savedModel;
     return {
       provider: parsed.provider === 'manual' ? 'manual' : 'gemini',
       geminiApiKey: localKey || ENV_GEMINI_KEY,
-      geminiModel:
-        typeof parsed.geminiModel === 'string' && parsed.geminiModel.trim()
-          ? parsed.geminiModel.trim()
-          : DEFAULT_GEMINI_MODEL,
+      geminiModel: normalizedModel,
     };
   } catch {
     return {

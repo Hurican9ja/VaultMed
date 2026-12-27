@@ -8,7 +8,7 @@
  *  - Verifies the caller exists in public.allowed_emails via RLS using their own JWT.
  *  - GET returns only { configured: boolean, defaultModel: string } (never the key).
  */
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const MAX_INLINE_PARTS = 4;
 const MAX_PROMPT_CHARS = 45000;
 

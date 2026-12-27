@@ -2,7 +2,7 @@
  * Netlify Function equivalent of api/ai-extract.js so both Vercel and Netlify
  * expose /api/ai-extract with identical security checks.
  */
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const MAX_INLINE_PARTS = 4;
 const MAX_PROMPT_CHARS = 45000;
 

@@ -137,5 +137,5 @@ export const FOOD_NOTE_LABEL: Record<string, string> = FOOD_NOTES.reduce(
   {} as Record<string, string>,
 );
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 

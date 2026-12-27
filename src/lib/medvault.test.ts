@@ -551,7 +551,7 @@ describe('Phase 5: friendly errors and WhatsApp request links', () => {
       'blocked',
     );
     expect(toFriendlyErrorMessage(new Error('Gemini API error (404): model not found'))).toContain(
-      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
     );
     expect(toFriendlyErrorMessage(new Error('413 Payload Too Large'))).toContain('15 MB');
     expect(
