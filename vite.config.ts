@@ -60,6 +60,7 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globIgnores: ['og-image.png'],
       },
       devOptions: {
         enabled: true,
