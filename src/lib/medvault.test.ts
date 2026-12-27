@@ -12,6 +12,7 @@ import {
   urlBase64ToUint8Array,
 } from './pushNotifications';
 import { parseExtractedDocumentJson, parseExtractedStripJson } from './aiExtractor';
+import { GEMINI_FREE_DAILY_LIMIT, getAiUsageSnapshot } from './aiUsage';
 import { buildBackupFilePath, buildBackupManifest } from './backup';
 import { buildFollowUpIcs } from './calendar';
 import { buildGoogleFontCssUrl, sanitizeFontFamily } from './fonts';
@@ -688,5 +689,15 @@ describe('pushNotifications helpers', () => {
       isMissingPushTableError({ message: 'relation "public.admin_push_subscriptions" missing' }),
     ).toBe(true);
     expect(isMissingPushTableError({ code: '42501', message: 'permission denied' })).toBe(false);
+  });
+});
+
+describe('aiUsage helpers', () => {
+  it('returns clean default quota snapshot safely without browser storage', () => {
+    const snap = getAiUsageSnapshot();
+    expect(snap.dailyLimit).toBe(GEMINI_FREE_DAILY_LIMIT);
+    expect(snap.usedToday).toBe(0);
+    expect(snap.remainingEstimate).toBe(GEMINI_FREE_DAILY_LIMIT);
+    expect(snap.hitRateLimitToday).toBe(false);
   });
 });

@@ -11,6 +11,11 @@
   to = "/.netlify/functions/notify-access-request"
   status = 200
 
+[[redirects]]
+  from = "/api/ai-extract"
+  to = "/.netlify/functions/ai-extract"
+  status = 200
+
 [[headers]]
   for = "/index.html"
   [headers.values]

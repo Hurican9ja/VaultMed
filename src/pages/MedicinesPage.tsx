@@ -31,6 +31,7 @@ import {
   getAiSettings,
   isAiExtractorConfigured,
 } from '../lib/aiExtractor';
+import { AI_SETTINGS_CHANGE_EVENT } from '../lib/aiSettings';
 import { compressImageIfNeeded } from '../lib/imageCompress';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import {
@@ -120,8 +121,14 @@ export function MedicinesPage() {
   const cameraRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
 
-  const aiReady = isAiExtractorConfigured(getAiSettings());
+  const [aiReady, setAiReady] = useState<boolean>(() => isAiExtractorConfigured(getAiSettings()));
   const loading = loadingMedicines && medicines.length === 0;
+
+  useEffect(() => {
+    const sync = () => setAiReady(isAiExtractorConfigured(getAiSettings()));
+    window.addEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+  }, []);
 
   useEffect(() => {
     if (medicinesTableMissing) {

@@ -29,6 +29,7 @@ import {
   getAiSettings,
   isAiExtractorConfigured,
 } from '../lib/aiExtractor';
+import { AI_SETTINGS_CHANGE_EVENT } from '../lib/aiSettings';
 import {
   COMMON_TEST_TAGS,
   DEFAULT_CONDITION_CHIPS,
@@ -192,8 +193,14 @@ export function UploadPage() {
   const [batchSaving, setBatchSaving] = useState(false);
   const batchPickerRef = useRef<HTMLInputElement>(null);
 
-  const aiReady = isAiExtractorConfigured(getAiSettings());
+  const [aiReady, setAiReady] = useState<boolean>(() => isAiExtractorConfigured(getAiSettings()));
   const [showCustomize, setShowCustomize] = useState(!aiReady || isEdit);
+
+  useEffect(() => {
+    const sync = () => setAiReady(isAiExtractorConfigured(getAiSettings()));
+    window.addEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+  }, []);
 
   const [listening, setListening] = useState(false);
   const stopVoiceRef = useRef<(() => void) | null>(null);

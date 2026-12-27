@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
+import { checkServerAiStatus } from '../lib/aiSettings';
 import {
   getSavedTextSize,
   getSavedTheme,
@@ -65,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
+    void checkServerAiStatus();
     return () => {
       window.removeEventListener(THEME_CHANGE_EVENT, syncTheme);
       window.removeEventListener('beforeinstallprompt', onPrompt);

@@ -23,7 +23,11 @@ import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
-import { getAiSettings, isAiExtractorConfigured } from '../lib/aiSettings';
+import {
+  AI_SETTINGS_CHANGE_EVENT,
+  getAiSettings,
+  isAiExtractorConfigured,
+} from '../lib/aiSettings';
 import { MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import {
@@ -87,7 +91,13 @@ export function VaultHomePage() {
   const [askingAi, setAskingAi] = useState(false);
   const [aiAnswer, setAiAnswer] = useState<VaultQaAnswer | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
-  const aiReady = isAiExtractorConfigured(getAiSettings());
+  const [aiReady, setAiReady] = useState<boolean>(() => isAiExtractorConfigured(getAiSettings()));
+
+  useEffect(() => {
+    const sync = () => setAiReady(isAiExtractorConfigured(getAiSettings()));
+    window.addEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {

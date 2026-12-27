@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   FileArchive,
   FileJson,
   HardDrive,
@@ -34,7 +35,18 @@ import {
   declineAccessRequest,
   fetchPendingAccessRequests,
 } from '../lib/accessRequests';
-import { getAiSettings, saveAiSettings } from '../lib/aiSettings';
+import {
+  AI_SETTINGS_CHANGE_EVENT,
+  checkServerAiStatus,
+  getAiSettings,
+  getServerAiConfigured,
+  saveAiSettings,
+} from '../lib/aiSettings';
+import {
+  AI_USAGE_CHANGE_EVENT,
+  getAiUsageSnapshot,
+  type AiUsageSnapshot,
+} from '../lib/aiUsage';
 import { exportFullZipBackup, exportJsonBackup, type BackupProgress } from '../lib/backup';
 import { DEFAULT_GEMINI_MODEL, FREE_STORAGE_LIMIT_BYTES } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
@@ -126,7 +138,21 @@ export function SettingsPage() {
   const [stats, setStats] = useState<UsageStats | null>(null);
   const [pinnedDocs, setPinnedDocs] = useState<PinnedDocMeta[]>([]);
   const [aiSettings, setAiSettings] = useState<AiSettings>(() => getAiSettings());
+  const [serverAiReady, setServerAiReady] = useState<boolean>(() => getServerAiConfigured());
+  const [aiUsage, setAiUsage] = useState<AiUsageSnapshot>(() => getAiUsageSnapshot());
   const [aiSavedMsg, setAiSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void checkServerAiStatus().then(setServerAiReady);
+    const syncAi = () => setServerAiReady(getServerAiConfigured());
+    const syncUsage = () => setAiUsage(getAiUsageSnapshot());
+    window.addEventListener(AI_SETTINGS_CHANGE_EVENT, syncAi);
+    window.addEventListener(AI_USAGE_CHANGE_EVENT, syncUsage);
+    return () => {
+      window.removeEventListener(AI_SETTINGS_CHANGE_EVENT, syncAi);
+      window.removeEventListener(AI_USAGE_CHANGE_EVENT, syncUsage);
+    };
+  }, []);
   const [exporting, setExporting] = useState<'json' | 'zip' | null>(null);
   const [progress, setProgress] = useState<BackupProgress | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -458,8 +484,10 @@ export function SettingsPage() {
       id: 'ai',
       title: 'Auto-Fill with AI',
       subtitle:
-        aiSettings.provider === 'gemini' && aiSettings.geminiApiKey.trim().length > 10
-          ? `Gemini ON · ${aiSettings.geminiModel || DEFAULT_GEMINI_MODEL}`
+        aiSettings.provider === 'gemini'
+          ? serverAiReady || aiSettings.geminiApiKey.trim().length > 10
+            ? `Gemini ON · ~${aiUsage.remainingEstimate} left today`
+            : 'Gemini ON · add key on server'
           : 'Type Myself (manual)',
       icon: Sparkles,
     },
@@ -802,92 +830,202 @@ export function SettingsPage() {
     }
 
     if (section === 'ai') {
+      const hasPersonalKey = aiSettings.geminiApiKey.trim().length > 10;
+      const usagePct = Math.min(100, (aiUsage.usedToday / Math.max(1, aiUsage.dailyLimit)) * 100);
       return (
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Auto-Fill with AI (Optional)</h2>
-              <p className="text-xs text-slate-500">
-                Saved only on this device. Switch to Type Myself anytime.
-              </p>
-            </div>
-          </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            When turned on, VaultMed reads uploaded reports and medicine photos to fill in the boxes
-            for you. You can always review, edit, or type everything yourself.
-          </p>
-
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setAiSettings((s) => ({ ...s, provider: 'manual' }))}
-              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                aiSettings.provider === 'manual' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Type Myself
-            </button>
-            <button
-              type="button"
-              onClick={() => setAiSettings((s) => ({ ...s, provider: 'gemini' }))}
-              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                aiSettings.provider === 'gemini' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Use Google Gemini AI
-            </button>
-          </div>
-
-          {aiSettings.provider === 'gemini' && (
-            <div className="space-y-3.5 pt-1">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-slate-700">Gemini API Key</span>
-                <input
-                  type="password"
-                  value={aiSettings.geminiApiKey}
-                  onChange={(e) => setAiSettings((s) => ({ ...s, geminiApiKey: e.target.value }))}
-                  placeholder="AIza..."
-                  autoComplete="off"
-                  className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-slate-700">AI Model</span>
-                <input
-                  type="text"
-                  value={aiSettings.geminiModel}
-                  onChange={(e) => setAiSettings((s) => ({ ...s, geminiModel: e.target.value }))}
-                  placeholder={DEFAULT_GEMINI_MODEL}
-                  className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-                />
-              </label>
-              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
-                <strong>Privacy note:</strong> Google&apos;s free Gemini plan may review uploaded
-                images to improve their AI. Hide private ID numbers if you prefer, or use Type
-                Myself.
+        <div className="space-y-4">
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Auto-Fill with AI</h2>
+                <p className="text-xs text-slate-500">
+                  On by default using Google Gemini. Switch to Type Myself anytime.
+                </p>
               </div>
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                saveAiSettings(aiSettings);
-                setAiSavedMsg('Saved on this device.');
-                toast({ message: 'AI settings saved on this device.', tone: 'success' });
-                setTimeout(() => setAiSavedMsg(null), 3000);
-              }}
-              className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
-            >
-              Save AI Choice
-            </button>
-            {aiSavedMsg && <span className="text-xs text-emerald-700 font-medium">{aiSavedMsg}</span>}
-          </div>
-        </section>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setAiSettings((s) => ({ ...s, provider: 'gemini' }))}
+                className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                  aiSettings.provider === 'gemini' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Use Google Gemini AI
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiSettings((s) => ({ ...s, provider: 'manual' }))}
+                className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                  aiSettings.provider === 'manual' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Type Myself
+              </button>
+            </div>
+
+            {aiSettings.provider === 'gemini' && (
+              <div className="space-y-3.5 pt-1">
+                {/* Active key source status */}
+                {serverAiReady && !hasPersonalKey ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 flex items-center gap-2">
+                    <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      <strong>Family AI key is active</strong> — protected safely on the server. No
+                      setup needed on your phone.
+                    </span>
+                  </div>
+                ) : hasPersonalKey ? (
+                  <div className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs text-teal-900 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Using a <strong>personal key saved on this device</strong>.
+                    </span>
+                    {serverAiReady && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cleared = { ...aiSettings, geminiApiKey: '' };
+                          setAiSettings(cleared);
+                          saveAiSettings(cleared);
+                          toast({ message: 'Switched to protected family server key!', tone: 'success' });
+                        }}
+                        className="min-h-9 px-3 rounded-lg bg-white border border-teal-300 text-teal-900 font-semibold cursor-pointer hover:bg-teal-100"
+                      >
+                        Use Family Key Instead
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed">
+                    Add <strong>GEMINI_API_KEY</strong> in Vercel Environment Variables to turn on
+                    automatic AI for your whole family (or paste a personal key below).
+                  </div>
+                )}
+
+                <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-700 py-0.5">
+                    Advanced: Model &amp; personal key override
+                  </summary>
+                  <div className="space-y-3 pt-3">
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-slate-700">
+                        Personal Gemini API Key (optional)
+                      </span>
+                      <input
+                        type="password"
+                        value={aiSettings.geminiApiKey}
+                        onChange={(e) => setAiSettings((s) => ({ ...s, geminiApiKey: e.target.value }))}
+                        placeholder={serverAiReady ? 'Leave blank to use family server key' : 'AIza...'}
+                        autoComplete="off"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-slate-700">AI Model</span>
+                      <input
+                        type="text"
+                        value={aiSettings.geminiModel}
+                        onChange={(e) => setAiSettings((s) => ({ ...s, geminiModel: e.target.value }))}
+                        placeholder={DEFAULT_GEMINI_MODEL}
+                        className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+                      />
+                    </label>
+                  </div>
+                </details>
+
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
+                  <strong>Privacy note:</strong> Google&apos;s free Gemini plan may review uploaded
+                  images to improve their AI. Hide private ID numbers if you prefer, or use Type
+                  Myself.
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  saveAiSettings(aiSettings);
+                  setAiSavedMsg('Saved on this device.');
+                  toast({ message: 'AI settings saved on this device.', tone: 'success' });
+                  setTimeout(() => setAiSavedMsg(null), 3000);
+                }}
+                className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                Save AI Choice
+              </button>
+              {aiSavedMsg && <span className="text-xs text-emerald-700 font-medium">{aiSavedMsg}</span>}
+            </div>
+          </section>
+
+          {/* Free-Tier AI Quota Card */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Free-Tier Quota (Today)
+              </h3>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                Estimated · this device
+              </span>
+            </div>
+
+            {aiUsage.hitRateLimitToday && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Google&apos;s rate limit was reached today. Wait a little or check your live quota in
+                AI Studio.
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <div className="text-[11px] text-slate-500">Used today</div>
+                <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {aiUsage.usedToday}
+                  <span className="text-xs font-medium text-slate-500"> / {aiUsage.dailyLimit}</span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <div className="text-[11px] text-slate-500">Estimated left</div>
+                <div className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">
+                  ~{aiUsage.remainingEstimate}
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  usagePct >= 85 ? 'bg-amber-500' : 'bg-teal-600'
+                }`}
+                style={{ width: `${Math.max(usagePct, aiUsage.usedToday > 0 ? 2 : 0)}%` }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span className="tabular-nums">
+                Free tier: ~{aiUsage.dailyLimit}/day · ~10/min ({aiUsage.totalAllTime} total on this
+                device)
+              </span>
+              <a
+                href="https://aistudio.google.com/rate-limit"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:underline"
+              >
+                Live quota in AI Studio
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Google doesn&apos;t send exact remaining quota back on API calls, so counts above track
+              reads made from this device and reset at midnight.
+            </p>
+          </section>
+        </div>
       );
     }
 

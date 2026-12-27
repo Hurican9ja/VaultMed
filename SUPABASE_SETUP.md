@@ -74,7 +74,8 @@ Deploy the repository to **Vercel (recommended, free Hobby tier)** or **Netlify*
 SPA route fallback and cache headers are configured in [`vercel.json`](vercel.json) (Vercel) and [`netlify.toml`](netlify.toml) + `public/_redirects` (Netlify). Both platforms expose the serverless notification handler at `/api/notify-access-request`.
 
 ### Optional Hosting Environment Variables
-- `VITE_GEMINI_API_KEY` — Build-time Google Gemini API key for AI metadata extraction. All `VITE_` variables are bundled into client code; for billed keys, proxy requests through a serverless function.
+- `GEMINI_API_KEY` — Google Gemini API key (**server-side only**, mark as secret). Automatically turns **Auto-Fill with AI** ON for every approved family member via `/api/ai-extract` without exposing the key in browser JavaScript.
+- `GEMINI_MODEL` — Optional model override (defaults to `gemini-2.5-flash`).
 - `RESEND_API_KEY` — [Resend](https://resend.com) API key (free tier: 100 emails/day) to enable email alerts for new access requests.
 - `ADMIN_NOTIFY_EMAIL` — Destination email address for access-request alerts.
 - `RESEND_FROM_EMAIL` — Sender address override (defaults to `VaultMed <onboarding@resend.dev>`).

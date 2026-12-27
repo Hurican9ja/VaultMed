@@ -1,5 +1,5 @@
 import { getAiSettings, isAiExtractorConfigured } from './aiSettings';
-import { DEFAULT_GEMINI_MODEL } from './constants';
+import { callGeminiContent } from './geminiClient';
 import type { AiSettings, MedicineRecord, Member, SearchDocumentRow } from './types';
 
 export interface VaultCitation {
@@ -143,35 +143,6 @@ export async function askVaultAi(
     `Records JSON: ${JSON.stringify(compactContext)}`,
   ].join('\n');
 
-  const model = encodeURIComponent(settings.geminiModel || DEFAULT_GEMINI_MODEL);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-    settings.geminiApiKey,
-  )}`;
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const bodyText = await res.text().catch(() => '');
-    throw new Error(`Gemini API error (${res.status}): ${bodyText.slice(0, 180) || res.statusText}`);
-  }
-
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error('Gemini returned an empty answer.');
-  }
-
+  const text = await callGeminiContent({ prompt, settings });
   return parseVaultQaJson(text, allowedDocIds, allowedMedIds);
 }

@@ -1,5 +1,6 @@
 import { getAiSettings, isAiExtractorConfigured, saveAiSettings } from './aiSettings';
-import { COMMON_TEST_TAGS, DEFAULT_CONDITION_CHIPS, DEFAULT_GEMINI_MODEL } from './constants';
+import { COMMON_TEST_TAGS, DEFAULT_CONDITION_CHIPS } from './constants';
+import { callGeminiContent } from './geminiClient';
 import type {
   AiSettings,
   DocType,
@@ -188,7 +189,9 @@ async function callGemini(
   settings: AiSettings,
 ): Promise<string> {
   if (!isAiExtractorConfigured(settings)) {
-    throw new Error('AI extraction is not configured. Add your Gemini API key in Settings.');
+    throw new Error(
+      'AI auto-fill is not set up yet. Add GEMINI_API_KEY in Vercel Environment Variables or enter a personal key in Settings.',
+    );
   }
 
   // Send at most 4 pages per extraction call to keep payload fast and small
@@ -202,56 +205,7 @@ async function callGemini(
     })),
   );
 
-  const modelName = (settings.geminiModel || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
-  const apiKey = settings.geminiApiKey.trim();
-  const model = encodeURIComponent(modelName);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-    apiKey,
-  )}`;
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [{ text: prompt }, ...inlineParts],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const bodyText = await res.text().catch(() => '');
-    let parsedMessage = '';
-    try {
-      const parsedErr = JSON.parse(bodyText) as { error?: { message?: unknown; status?: unknown } };
-      if (typeof parsedErr?.error?.message === 'string') {
-        parsedMessage = parsedErr.error.message.trim();
-      } else if (typeof parsedErr?.error?.status === 'string') {
-        parsedMessage = parsedErr.error.status.trim();
-      }
-    } catch {
-      parsedMessage = bodyText.trim();
-    }
-    const detail = (parsedMessage || res.statusText || 'Request failed').slice(0, 160);
-    throw new Error(`Gemini API error (${res.status}): ${detail}`);
-  }
-
-  const json = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error('Gemini returned an empty response.');
-  }
-  return text;
+  return callGeminiContent({ prompt, inlineParts, settings });
 }
 
 export async function extractDocumentMetadata(
