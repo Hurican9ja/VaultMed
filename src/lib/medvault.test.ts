@@ -11,6 +11,7 @@ import { isEncryptedPayload, isValidPinFormat } from './offlineCrypto';
 import { isNetworkUploadFailure } from './offlineUploadQueue';
 import { getMedicalTermExplanation } from './medicalGlossary';
 import { getMemberAvatarTone, getMemberInitials } from './memberColors';
+import { getProfileDisplayName, matchesProfileSearch } from './profiles';
 import { isMissingSpacesError } from './spaces';
 import {
   detectDeviceLabel,
@@ -784,5 +785,21 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
     expect(isNetworkUploadFailure(new Error('Network request failed'))).toBe(true);
     expect(isNetworkUploadFailure({ status: 403, message: 'permission denied' })).toBe(false);
     expect(isNetworkUploadFailure({ status: 413, message: 'file too large' })).toBe(false);
+  });
+
+  it('formats and searches account profiles cleanly', () => {
+    const p = {
+      display_name: 'Rohan Sharma',
+      email: 'papa@example.com',
+      bio: 'Mumbai',
+    };
+    expect(getProfileDisplayName(p)).toBe('Rohan Sharma');
+    expect(getProfileDisplayName({ display_name: 'Family', email: 'mom@example.com' })).toBe(
+      'mom@example.com',
+    );
+    expect(matchesProfileSearch(p, 'rohan')).toBe(true);
+    expect(matchesProfileSearch(p, 'mumbai')).toBe(true);
+    expect(matchesProfileSearch(p, 'papa@')).toBe(true);
+    expect(matchesProfileSearch(p, 'nobody')).toBe(false);
   });
 });

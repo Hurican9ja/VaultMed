@@ -34,6 +34,12 @@ const TrashPage = lazy(() =>
 const HelpPage = lazy(() =>
   import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })),
 );
+const ProfilesDirectoryPage = lazy(() =>
+  import('./pages/ProfilesDirectoryPage').then((m) => ({ default: m.ProfilesDirectoryPage })),
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
 
 function RouteFallback() {
   return (
@@ -64,6 +70,8 @@ export function App() {
                           <Route path="/documents/:id/edit" element={<UploadPage />} />
                           <Route path="/members" element={<MembersPage />} />
                           <Route path="/members/:id" element={<MemberDetailPage />} />
+                          <Route path="/profiles" element={<ProfilesDirectoryPage />} />
+                          <Route path="/profiles/:userId" element={<ProfilePage />} />
                           <Route path="/trash" element={<TrashPage />} />
                           <Route path="/help" element={<HelpPage />} />
                           <Route path="/settings" element={<SettingsPage />} />

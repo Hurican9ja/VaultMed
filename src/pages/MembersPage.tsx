@@ -174,20 +174,33 @@ export function MembersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family</h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Add nicknames like &ldquo;Papa&rdquo; or &ldquo;Mom&rdquo; so searching by nickname works too.
+            Patient Health Cards track whose report it is; Accounts show who uploaded it.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="shrink-0 min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" /> Add Person
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+            <span className="min-h-9 px-3 rounded-lg bg-white text-teal-800 text-xs font-semibold shadow-xs inline-flex items-center">
+              Health Cards
+            </span>
+            <Link
+              to="/profiles"
+              className="min-h-9 px-3 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center"
+            >
+              Accounts
+            </Link>
+          </div>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add Person
+          </button>
+        </div>
       </div>
 
       {error && (

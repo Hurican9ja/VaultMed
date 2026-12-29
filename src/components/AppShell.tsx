@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
 import { ProfileNamePrompt } from './ProfileNamePrompt';
+import { UserAvatar } from './UserAvatar';
 import { checkServerAiStatus } from '../lib/aiSettings';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import {
@@ -75,6 +76,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener('appinstalled', onInstalled);
     };
   }, []);
+
+  const myName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email ?? 'Account';
+  const myGoogleAvatar =
+    typeof user?.user_metadata?.avatar_url === 'string'
+      ? user.user_metadata.avatar_url
+      : typeof user?.user_metadata?.picture === 'string'
+        ? user.user_metadata.picture
+        : null;
 
   const toggleTheme = () => {
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
@@ -308,11 +320,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             </NavLink>
           </div>
 
-          <div className="px-1 space-y-1">
-            {user?.email && (
-              <div className="text-[11px] font-medium text-slate-700 truncate" title={user.email}>
-                {user.email}
-              </div>
+          <div className="px-1 space-y-1.5">
+            {user?.id && (
+              <Link
+                to={`/profiles/${user.id}`}
+                className="flex items-center gap-2.5 p-1.5 -mx-1 rounded-xl hover:bg-slate-100 transition-colors"
+                title="Open your profile"
+              >
+                <UserAvatar
+                  profile={{ avatar_path: null, avatar_url: myGoogleAvatar }}
+                  seedId={user.id}
+                  name={myName}
+                  size="xs"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-slate-900 truncate">{myName}</div>
+                  {myName !== user.email && (
+                    <div className="text-[10px] text-slate-500 truncate">{user.email}</div>
+                  )}
+                </div>
+              </Link>
             )}
             <p className="text-[11px] text-slate-500 leading-relaxed">
               For keeping records safe — always check the original report or ask your doctor.
@@ -376,6 +403,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Moon className="w-4 h-4" />
               )}
             </button>
+            {user?.id && (
+              <Link
+                to={`/profiles/${user.id}`}
+                aria-label="Open your profile"
+                title="Your profile"
+                className="min-w-10 min-h-10 flex items-center justify-center rounded-full"
+              >
+                <UserAvatar
+                  profile={{ avatar_path: null, avatar_url: myGoogleAvatar }}
+                  seedId={user.id}
+                  name={myName}
+                  size="xs"
+                />
+              </Link>
+            )}
           </div>
         </div>
 
