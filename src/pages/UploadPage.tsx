@@ -1887,6 +1887,12 @@ export function UploadPage() {
                     </button>
                   )}
                 </div>
+                {shareMode === 'space' && activeSpace && !activeSpace.is_default && (
+                  <p className="text-[11px] text-slate-500">
+                    Shared only with the members selected for <strong>{activeSpace.name}</strong> in
+                    Settings → Private Spaces.
+                  </p>
+                )}
                 {shareMode === 'selected' && familyDirectory.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {familyDirectory.map((person) => {

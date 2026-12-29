@@ -142,27 +142,14 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'No verified email found' });
     }
 
-    // Admin self-test notification path
+    // Self-test notification path (tests ONLY the signed-in caller's own subscribed device(s);
+    // does not require admin role so any opted-in user can verify their alerts work)
     if (payload.mode === 'test') {
       if (!pushConfigured) {
         return res.status(200).json({
           ok: false,
           error: 'Push keys are not configured in hosting environment variables yet.',
         });
-      }
-
-      const adminCheckRes = await fetch(
-        `${supabaseUrl}/rest/v1/allowed_emails?email=eq.${encodeURIComponent(verifiedEmail)}&role=eq.admin&select=email&limit=1`,
-        {
-          headers: {
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
-        },
-      );
-      const adminRows = adminCheckRes.ok ? await adminCheckRes.json() : [];
-      if (!Array.isArray(adminRows) || adminRows.length === 0) {
-        return res.status(403).json({ error: 'Admin access required' });
       }
 
       const subRes = await fetch(
@@ -174,13 +161,21 @@ export default async function handler(req, res) {
           },
         },
       );
-      const subRows = subRes.ok ? await subRes.json() : [];
+      if (!subRes.ok) {
+        const errBody = await subRes.text().catch(() => '');
+        return res.status(500).json({
+          ok: false,
+          error: `Could not read push subscriptions (HTTP ${subRes.status}). Check SUPABASE_SERVICE_ROLE_KEY in Vercel.${errBody ? ` ${errBody.slice(0, 120)}` : ''}`,
+        });
+      }
+
+      const subRows = await subRes.json();
       const pushSentCount = await sendPushToSubscriptions({
         rows: Array.isArray(subRows) ? subRows : [],
         notificationPayload: {
           title: 'VaultMed Alerts Active',
-          body: 'You will get a notification here whenever a family member requests access.',
-          url: '/settings',
+          body: 'Test notification received! Your device alerts are working properly.',
+          url: '/settings?section=family',
           tag: 'vaultmed-test',
         },
         vapidSubject,

@@ -813,15 +813,15 @@ export function SettingsPage() {
                   return (
                     <div
                       key={entry.email}
-                      className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-3 bg-white"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-slate-900 truncate">
+                          <span className="text-sm font-medium text-slate-900 break-all sm:break-normal">
                             {hasCustomLabel ? entry.label : entry.email}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
                               entry.role === 'admin'
                                 ? 'bg-teal-50 border-teal-200 text-teal-800'
                                 : 'bg-slate-100 border-slate-200 text-slate-600'
@@ -831,17 +831,17 @@ export function SettingsPage() {
                           </span>
                         </div>
                         {hasCustomLabel && (
-                          <div className="text-xs text-slate-500 truncate">{entry.email}</div>
+                          <div className="text-xs text-slate-500 break-all mt-0.5">{entry.email}</div>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 sm:justify-end">
                         {entry.role !== 'admin' && spacesSupported && (
                           <button
                             type="button"
                             disabled={togglingSpaceEmail === entry.email}
                             onClick={() => void handleToggleCanCreateSpace(entry)}
                             aria-pressed={Boolean(entry.can_create_space)}
-                            className={`min-h-10 px-2.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
+                            className={`min-h-10 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
                               entry.can_create_space
                                 ? 'border-teal-300 bg-teal-50 text-teal-900'
                                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'

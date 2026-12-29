@@ -335,14 +335,17 @@ textarea::placeholder {
   }
 }
 
-/* Accessible keyboard focus rings */
+/* Accessible keyboard focus rings (avoid double-ring on inputs which already render a crisp border+glow) */
 button:focus-visible,
-a:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--vm-accent-text);
+  outline-offset: 2px;
+}
+
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--vm-accent-text);
-  outline-offset: 2px;
+  outline: none;
 }
 
 /* Safe area padding helpers for notched mobile PWAs */

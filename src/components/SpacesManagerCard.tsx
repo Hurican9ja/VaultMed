@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { FolderPlus, Loader2, Lock, Trash2, UserPlus, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Check, FolderPlus, Loader2, Lock, Trash2, Users } from 'lucide-react';
 import { useConfirm } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +15,17 @@ import {
 } from '../lib/spaces';
 import type { FamilyDirectoryEntry, SpaceMemberRecord, SpaceRecord } from '../lib/types';
 
+function displayPersonName(entry: FamilyDirectoryEntry): string {
+  const label = (entry.label ?? '').trim();
+  if (label && label.toLowerCase() !== 'family') return label;
+  return entry.email;
+}
+
+function hasCustomLabel(entry: FamilyDirectoryEntry): boolean {
+  const label = (entry.label ?? '').trim();
+  return Boolean(label && label.toLowerCase() !== 'family');
+}
+
 export function SpacesManagerCard() {
   const { user, isAdmin, canCreateSpace } = useAuth();
   const { spaces, spacesSupported, activeSpaceId, setActiveSpaceId, refreshSpaces } =
@@ -22,55 +33,65 @@ export function SpacesManagerCard() {
   const confirm = useConfirm();
   const toast = useToast();
 
-  const [newSpaceName, setNewSpaceName] = useState('');
-  const [creating, setCreating] = useState(false);
+  const currentEmail = (user?.email ?? '').toLowerCase();
+
   const [directory, setDirectory] = useState<FamilyDirectoryEntry[]>([]);
-  const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
-  const [spaceMembers, setSpaceMembers] = useState<SpaceMemberRecord[]>([]);
-  const [loadingMembers, setLoadingMembers] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'viewer' | 'editor'>('viewer');
-  const [busy, setBusy] = useState(false);
+  const [loadingDirectory, setLoadingDirectory] = useState(false);
+
+  // Create form state (1-step: Name + pick members to share with!)
+  const [newSpaceName, setNewSpaceName] = useState('');
+  const [newSpaceShareEmails, setNewSpaceShareEmails] = useState<string[]>([]);
+  const [creating, setCreating] = useState(false);
+
+  // Per-space member management (always visible inline on owned private spaces)
+  const [membersBySpace, setMembersBySpace] = useState<Record<string, SpaceMemberRecord[]>>({});
+  const [loadingSpaceIds, setLoadingSpaceIds] = useState<Record<string, boolean>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const ownedPrivateSpaces = spaces.filter(
-    (s) =>
-      !s.is_default &&
-      (s.owner_id === user?.id ||
-        s.owner_email.toLowerCase() === (user?.email ?? '').toLowerCase()),
+  const otherFamilyMembers = useMemo(
+    () => directory.filter((d) => d.email.toLowerCase() !== currentEmail),
+    [directory, currentEmail],
+  );
+
+  const ownedPrivateSpaces = useMemo(
+    () =>
+      spaces.filter(
+        (s) =>
+          !s.is_default &&
+          (s.owner_id === user?.id || s.owner_email.toLowerCase() === currentEmail),
+      ),
+    [spaces, user?.id, currentEmail],
   );
 
   useEffect(() => {
     if (!spacesSupported) return;
-    void fetchFamilyDirectory().then(setDirectory);
+    setLoadingDirectory(true);
+    void fetchFamilyDirectory()
+      .then(setDirectory)
+      .finally(() => setLoadingDirectory(false));
   }, [spacesSupported]);
 
-  useEffect(() => {
-    if (!selectedSpaceId && ownedPrivateSpaces.length > 0) {
-      setSelectedSpaceId(ownedPrivateSpaces[0]!.id);
-    }
-  }, [ownedPrivateSpaces, selectedSpaceId]);
-
   const loadMembersForSpace = useCallback(async (spaceId: string) => {
-    setLoadingMembers(true);
-    setError(null);
+    setLoadingSpaceIds((prev) => ({ ...prev, [spaceId]: true }));
     try {
       const list = await fetchSpaceMembers(spaceId);
-      setSpaceMembers(list);
+      setMembersBySpace((prev) => ({ ...prev, [spaceId]: list }));
     } catch (err) {
-      setError(toFriendlyErrorMessage(err, 'Could not load space members.'));
+      setError(toFriendlyErrorMessage(err, 'Could not load who this space is shared with.'));
     } finally {
-      setLoadingMembers(false);
+      setLoadingSpaceIds((prev) => ({ ...prev, [spaceId]: false }));
     }
   }, []);
 
   useEffect(() => {
-    if (selectedSpaceId) {
-      void loadMembersForSpace(selectedSpaceId);
-    } else {
-      setSpaceMembers([]);
+    if (!spacesSupported) return;
+    for (const s of ownedPrivateSpaces) {
+      if (!membersBySpace[s.id] && !loadingSpaceIds[s.id]) {
+        void loadMembersForSpace(s.id);
+      }
     }
-  }, [selectedSpaceId, loadMembersForSpace]);
+  }, [spacesSupported, ownedPrivateSpaces, membersBySpace, loadingSpaceIds, loadMembersForSpace]);
 
   if (!spacesSupported) {
     return (
@@ -81,7 +102,7 @@ export function SpacesManagerCard() {
         </div>
         <p className="leading-relaxed">
           {isAdmin
-            ? 'Turn this on once in Supabase to let approved family members create their own private spaces and pick who can see each report.'
+            ? 'Turn this on once in Supabase to let approved family members create their own private spaces and pick who can see their uploads.'
             : 'Ask the family admin if you need a private space for your own records.'}
         </p>
         {isAdmin && (
@@ -100,6 +121,13 @@ export function SpacesManagerCard() {
     );
   }
 
+  const toggleNewShareEmail = (email: string) => {
+    const clean = email.toLowerCase();
+    setNewSpaceShareEmails((prev) =>
+      prev.includes(clean) ? prev.filter((e) => e !== clean) : [...prev, clean],
+    );
+  };
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!user?.id || !user.email || !newSpaceName.trim()) return;
@@ -111,11 +139,34 @@ export function SpacesManagerCard() {
         ownerId: user.id,
         ownerEmail: user.email,
       });
+
+      // Immediately share with every family member checked during creation
+      if (newSpaceShareEmails.length > 0) {
+        await Promise.all(
+          newSpaceShareEmails.map((email) =>
+            addSpaceMember({
+              spaceId: created.id,
+              email,
+              role: 'viewer',
+              addedBy: user.id,
+            }),
+          ),
+        );
+      }
+
       await refreshSpaces();
+      await loadMembersForSpace(created.id);
       setActiveSpaceId(created.id);
-      setSelectedSpaceId(created.id);
       setNewSpaceName('');
-      toast({ message: `Created "${created.name}" private space!`, tone: 'success' });
+      const sharedCount = newSpaceShareEmails.length;
+      setNewSpaceShareEmails([]);
+      toast({
+        message:
+          sharedCount > 0
+            ? `Created "${created.name}" and shared with ${sharedCount} ${sharedCount === 1 ? 'person' : 'people'}!`
+            : `Created private space "${created.name}" (only you can see it for now).`,
+        tone: 'success',
+      });
     } catch (err) {
       setError(toFriendlyErrorMessage(err, 'Could not create private space.'));
     } finally {
@@ -123,39 +174,72 @@ export function SpacesManagerCard() {
     }
   };
 
-  const handleInvite = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedSpaceId || !inviteEmail.trim() || !user?.id) return;
-    setBusy(true);
+  const handleToggleSpaceMember = async (
+    space: SpaceRecord,
+    email: string,
+    currentlyShared: boolean,
+  ) => {
+    if (!user?.id) return;
+    const clean = email.toLowerCase();
+    const key = `${space.id}:${clean}`;
+    setBusyKey(key);
     setError(null);
     try {
-      await addSpaceMember({
-        spaceId: selectedSpaceId,
-        email: inviteEmail,
-        role: inviteRole,
-        addedBy: user.id,
+      if (currentlyShared) {
+        await removeSpaceMember(space.id, clean);
+        setMembersBySpace((prev) => ({
+          ...prev,
+          [space.id]: (prev[space.id] ?? []).filter((m) => m.email.toLowerCase() !== clean),
+        }));
+      } else {
+        await addSpaceMember({
+          spaceId: space.id,
+          email: clean,
+          role: 'viewer',
+          addedBy: user.id,
+        });
+        await loadMembersForSpace(space.id);
+      }
+      toast({
+        message: currentlyShared
+          ? `Stopped sharing "${space.name}" with ${email}.`
+          : `Shared "${space.name}" with ${email}!`,
+        tone: 'success',
+        replaceKey: 'space-share',
       });
-      setInviteEmail('');
-      await loadMembersForSpace(selectedSpaceId);
-      toast({ message: 'Shared space access updated!', tone: 'success' });
     } catch (err) {
-      setError(toFriendlyErrorMessage(err, 'Could not share with this account.'));
+      setError(toFriendlyErrorMessage(err, 'Could not update sharing.'));
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   };
 
-  const handleRemoveMember = async (spaceId: string, email: string) => {
-    setBusy(true);
+  const handleSetMemberRole = async (
+    space: SpaceRecord,
+    email: string,
+    role: 'viewer' | 'editor',
+  ) => {
+    if (!user?.id) return;
+    const clean = email.toLowerCase();
+    setBusyKey(`${space.id}:${clean}`);
     setError(null);
     try {
-      await removeSpaceMember(spaceId, email);
-      await loadMembersForSpace(spaceId);
-      toast({ message: `Removed ${email} from this space.`, tone: 'info' });
+      await addSpaceMember({ spaceId: space.id, email: clean, role, addedBy: user.id });
+      setMembersBySpace((prev) => ({
+        ...prev,
+        [space.id]: (prev[space.id] ?? []).map((m) =>
+          m.email.toLowerCase() === clean ? { ...m, role } : m,
+        ),
+      }));
+      toast({
+        message: role === 'editor' ? 'They can now view & upload here.' : 'Set to view only.',
+        tone: 'info',
+        replaceKey: 'space-role',
+      });
     } catch (err) {
-      setError(toFriendlyErrorMessage(err, 'Could not remove member.'));
+      setError(toFriendlyErrorMessage(err, 'Could not update permission.'));
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   };
 
@@ -169,11 +253,15 @@ export function SpacesManagerCard() {
     });
     if (!ok) return;
 
-    setBusy(true);
+    setBusyKey(`del:${space.id}`);
     setError(null);
     try {
       await deleteSpace(space.id);
-      if (selectedSpaceId === space.id) setSelectedSpaceId(null);
+      setMembersBySpace((prev) => {
+        const next = { ...prev };
+        delete next[space.id];
+        return next;
+      });
       await refreshSpaces();
       toast({ message: `Deleted "${space.name}".`, tone: 'info' });
     } catch (err) {
@@ -184,54 +272,144 @@ export function SpacesManagerCard() {
         ),
       );
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   };
 
   return (
     <div className="space-y-4">
-      {/* Create Private Space */}
+      {/* 1. Create Private Space + Choose Members in one clear step */}
       {canCreateSpace ? (
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2.5">
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex items-start gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
               <FolderPlus className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Create a Private Space</h2>
-              <p className="text-xs text-slate-500">
-                Only you and the accounts you choose can view reports inside it.
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Documents you upload inside a private space are shared only with the members you
+                pick below.
               </p>
             </div>
           </div>
-          <form onSubmit={(e) => void handleCreate(e)} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              required
-              maxLength={80}
-              value={newSpaceName}
-              onChange={(e) => setNewSpaceName(e.target.value)}
-              placeholder="e.g. Personal Records, Parents' Care"
-              className="flex-1 min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-            />
+
+          <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-slate-700">Space Name</span>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={newSpaceName}
+                onChange={(e) => setNewSpaceName(e.target.value)}
+                placeholder="e.g. My Private Records, Parents' Reports"
+                className="w-full min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
+              />
+            </label>
+
+            {/* Tappable Family Member Checklist */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  Who can see documents uploaded here?
+                </span>
+                {otherFamilyMembers.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewSpaceShareEmails(
+                        newSpaceShareEmails.length === otherFamilyMembers.length
+                          ? []
+                          : otherFamilyMembers.map((m) => m.email.toLowerCase()),
+                      )
+                    }
+                    className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    {newSpaceShareEmails.length === otherFamilyMembers.length
+                      ? 'Only me'
+                      : 'Select all'}
+                  </button>
+                )}
+              </div>
+
+              {loadingDirectory ? (
+                <div className="flex items-center gap-2 text-xs text-slate-500 py-1">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading family members…
+                </div>
+              ) : otherFamilyMembers.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No other family accounts added yet — only you will see this space.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {otherFamilyMembers.map((person) => {
+                    const clean = person.email.toLowerCase();
+                    const checked = newSpaceShareEmails.includes(clean);
+                    return (
+                      <button
+                        key={clean}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => toggleNewShareEmail(clean)}
+                        className={`w-full min-h-12 px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                          checked
+                            ? 'border-teal-700 bg-teal-50'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-slate-900 break-all sm:break-normal">
+                            {displayPersonName(person)}
+                          </div>
+                          {hasCustomLabel(person) && (
+                            <div className="text-[11px] text-slate-500 break-all">
+                              {person.email}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className={`shrink-0 w-6 h-6 rounded-lg border flex items-center justify-center transition-colors ${
+                            checked
+                              ? 'bg-teal-700 border-teal-700 text-white'
+                              : 'bg-white border-slate-300'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="text-[11px] text-slate-500">
+                {newSpaceShareEmails.length === 0
+                  ? 'Currently set to: Only you can see uploads in this space.'
+                  : `Currently set to: Shared with ${newSpaceShareEmails.length} ${newSpaceShareEmails.length === 1 ? 'person' : 'people'} (+ you).`}
+              </p>
+            </div>
+
             <button
               type="submit"
-              disabled={creating}
-              className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              disabled={creating || !newSpaceName.trim()}
+              className="w-full min-h-12 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderPlus className="w-4 h-4" />}
-              Create Space
+              Create Private Space
             </button>
           </form>
         </section>
       ) : (
         <section className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600 leading-relaxed">
-          Ask the family admin to turn on <strong>Can create own space</strong> for your account if
-          you want your own private space.
+          Ask the family admin to turn on <strong>Own space: ON</strong> for your account in{' '}
+          <strong>Members</strong> if you want your own private space to choose who sees your
+          uploads.
         </section>
       )}
 
-      {/* Spaces You Can Access */}
+      {/* 2. Your Spaces — tap to switch + manage sharing right inline */}
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
@@ -239,166 +417,161 @@ export function SpacesManagerCard() {
           </div>
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Your Spaces ({spaces.length})</h2>
-            <p className="text-xs text-slate-500">Tap any space to switch to it.</p>
+            <p className="text-xs text-slate-500">
+              Tap a space to switch to it. For your private spaces, pick who sees your uploads.
+            </p>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
+        <div className="space-y-3">
           {spaces.map((space) => {
             const active = space.id === activeSpaceId;
+            const isOwner =
+              !space.is_default &&
+              (space.owner_id === user?.id || space.owner_email.toLowerCase() === currentEmail);
+            const sharedList = membersBySpace[space.id] ?? [];
+            const loadingList = Boolean(loadingSpaceIds[space.id]);
+            const sharedMap = new Map(sharedList.map((m) => [m.email.toLowerCase(), m]));
+
             return (
-              <button
+              <div
                 key={space.id}
-                type="button"
-                onClick={() => {
-                  setActiveSpaceId(space.id);
-                  if (!space.is_default) setSelectedSpaceId(space.id);
-                }}
-                className={`text-left rounded-xl border p-3 transition-colors cursor-pointer ${
-                  active
-                    ? 'border-teal-700 bg-teal-50'
-                    : 'border-slate-200 bg-white hover:border-teal-300'
+                className={`rounded-2xl border p-3.5 space-y-3 transition-colors ${
+                  active ? 'border-teal-700 bg-teal-50/70' : 'border-slate-200 bg-white'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900 truncate inline-flex items-center gap-1.5">
-                    {!space.is_default && <Lock className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />}
-                    <span className="truncate">{space.name}</span>
-                  </span>
-                  {active && (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-700 text-white shrink-0">
-                      Active
-                    </span>
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSpaceId(space.id)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                        {!space.is_default && (
+                          <Lock className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{space.name}</span>
+                      </span>
+                      {active ? (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-700 text-white shrink-0">
+                          Active
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-600 shrink-0">
+                          Tap to switch
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {space.is_default
+                        ? 'Shared with all family members'
+                        : isOwner
+                          ? loadingList
+                            ? 'Loading who can see this…'
+                            : sharedList.length === 0
+                              ? 'Shared with: Only you (Private)'
+                              : `Shared with: ${sharedList.length} ${sharedList.length === 1 ? 'person' : 'people'} (+ you)`
+                          : `Private space · Owner: ${space.owner_email}`}
+                    </div>
+                  </button>
+
+                  {isOwner && (
+                    <button
+                      type="button"
+                      disabled={busyKey === `del:${space.id}`}
+                      onClick={() => void handleDeleteSpace(space)}
+                      className="shrink-0 min-w-10 min-h-10 rounded-xl border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                      aria-label={`Delete ${space.name}`}
+                      title={`Delete ${space.name}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  {space.is_default ? 'Shared with all family' : `Owner: ${space.owner_email}`}
-                </div>
-              </button>
+
+                {/* Inline tappable sharing checklist for owned private spaces */}
+                {isOwner && otherFamilyMembers.length > 0 && (
+                  <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-700">
+                      Members who can see uploads in &ldquo;{space.name}&rdquo;:
+                    </div>
+                    <div className="space-y-1.5">
+                      {otherFamilyMembers.map((person) => {
+                        const clean = person.email.toLowerCase();
+                        const membership = sharedMap.get(clean);
+                        const isShared = Boolean(membership);
+                        const rowBusy = busyKey === `${space.id}:${clean}`;
+
+                        return (
+                          <div
+                            key={clean}
+                            className={`rounded-xl border p-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                              isShared ? 'border-teal-300' : 'border-slate-200'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              disabled={rowBusy || loadingList}
+                              aria-pressed={isShared}
+                              onClick={() => void handleToggleSpaceMember(space, clean, isShared)}
+                              className="flex items-center gap-2.5 text-left min-w-0 flex-1 min-h-10 cursor-pointer disabled:opacity-60"
+                            >
+                              <span
+                                className={`shrink-0 w-6 h-6 rounded-lg border flex items-center justify-center transition-colors ${
+                                  isShared
+                                    ? 'bg-teal-700 border-teal-700 text-white'
+                                    : 'bg-white border-slate-300'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {rowBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : isShared ? (
+                                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                                ) : null}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-900 break-all sm:break-normal">
+                                  {displayPersonName(person)}
+                                </div>
+                                {hasCustomLabel(person) && (
+                                  <div className="text-[11px] text-slate-500 break-all">
+                                    {person.email}
+                                  </div>
+                                )}
+                              </div>
+                            </button>
+
+                            {isShared && membership && (
+                              <select
+                                aria-label={`Permission for ${displayPersonName(person)}`}
+                                disabled={rowBusy}
+                                value={membership.role === 'editor' ? 'editor' : 'viewer'}
+                                onChange={(e) =>
+                                  void handleSetMemberRole(
+                                    space,
+                                    clean,
+                                    e.target.value as 'viewer' | 'editor',
+                                  )
+                                }
+                                className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium self-end sm:self-center shrink-0"
+                              >
+                                <option value="viewer">Can view</option>
+                                <option value="editor">Can view &amp; upload</option>
+                              </select>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
       </section>
-
-      {/* Manage Sharing for Owned Private Spaces */}
-      {ownedPrivateSpaces.length > 0 && (
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">Share a Private Space</h3>
-              <p className="text-xs text-slate-500">
-                Choose which family accounts can view or upload in this space.
-              </p>
-            </div>
-            {ownedPrivateSpaces.length > 1 && (
-              <select
-                value={selectedSpaceId ?? ''}
-                onChange={(e) => setSelectedSpaceId(e.target.value)}
-                className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-medium bg-white"
-              >
-                {ownedPrivateSpaces.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {selectedSpaceId && (
-            <>
-              <form
-                onSubmit={(e) => void handleInvite(e)}
-                className="grid grid-cols-1 sm:grid-cols-[1fr_120px_auto] gap-2"
-              >
-                <input
-                  list="vaultmed-family-directory"
-                  type="email"
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="Pick or type family email"
-                  className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm"
-                />
-                <datalist id="vaultmed-family-directory">
-                  {directory
-                    .filter((d) => d.email.toLowerCase() !== (user?.email ?? '').toLowerCase())
-                    .map((d) => (
-                      <option key={d.email} value={d.email}>
-                        {d.label ?? d.email}
-                      </option>
-                    ))}
-                </datalist>
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as 'viewer' | 'editor')}
-                  className="min-h-11 rounded-xl border border-slate-200 px-2.5 text-sm bg-white"
-                >
-                  <option value="viewer">Can view</option>
-                  <option value="editor">Can edit</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <UserPlus className="w-4 h-4" /> Share
-                </button>
-              </form>
-
-              {loadingMembers ? (
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin" /> Loading shared accounts…
-                </div>
-              ) : spaceMembers.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  Currently <strong>only you</strong> can see this space.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
-                  {spaceMembers.map((m) => (
-                    <div
-                      key={m.email}
-                      className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-slate-900 truncate">{m.email}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {m.role === 'editor' ? 'Can view & upload' : 'View only'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleRemoveMember(selectedSpaceId, m.email)}
-                        className="min-h-11 px-3 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {(() => {
-                const spaceObj = ownedPrivateSpaces.find((s) => s.id === selectedSpaceId);
-                if (!spaceObj) return null;
-                return (
-                  <div className="pt-2 border-t border-slate-100 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleDeleteSpace(spaceObj)}
-                      className="min-h-10 px-3 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Delete &ldquo;{spaceObj.name}&rdquo;
-                    </button>
-                  </div>
-                );
-              })()}
-            </>
-          )}
-        </section>
-      )}
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
