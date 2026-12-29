@@ -4,12 +4,14 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   FileText,
   Layers,
   Loader2,
+  Lock,
   Mic,
   MicOff,
   RotateCcw,
@@ -136,6 +138,54 @@ async function saveDocumentWithFallback(
   throw attempt.error;
 }
 
+const UPLOAD_DRAFT_KEY = 'vaultmed_upload_draft_v1';
+
+interface SavedUploadDraft {
+  memberId: string | null;
+  docType: DocType;
+  docDate: string;
+  patientNameRaw: string;
+  doctorName: string;
+  clinicName: string;
+  location: string;
+  conditionTags: string[];
+  testTags: string[];
+  note: string;
+  followUpDate: string;
+  savedAt: string;
+}
+
+function readUploadDraft(): SavedUploadDraft | null {
+  try {
+    const raw = localStorage.getItem(UPLOAD_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedUploadDraft;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const hasContent = Boolean(
+      parsed.docDate ||
+        parsed.doctorName ||
+        parsed.clinicName ||
+        parsed.note ||
+        parsed.patientNameRaw ||
+        parsed.location ||
+        parsed.followUpDate ||
+        parsed.conditionTags?.length ||
+        parsed.testTags?.length,
+    );
+    return hasContent ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearUploadDraft(): void {
+  try {
+    localStorage.removeItem(UPLOAD_DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function UploadPage() {
   const { id: editDocId } = useParams<{ id: string }>();
   const isEdit = Boolean(editDocId);
@@ -222,9 +272,66 @@ export function UploadPage() {
   }, []);
 
   const [listening, setListening] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<SavedUploadDraft | null>(() =>
+    isEdit ? null : readUploadDraft(),
+  );
   const stopVoiceRef = useRef<(() => void) | null>(null);
   const blobUrlsRef = useRef<string[]>([]);
   const errorRef = useRef<HTMLDivElement>(null);
+
+  // Auto-save metadata draft on new single-visit uploads so accidental back-swipe never loses work
+  useEffect(() => {
+    if (isEdit || mode !== 'single' || pendingDraft) return;
+    const hasContent = Boolean(
+      docDate ||
+        doctorName ||
+        clinicName ||
+        note ||
+        patientNameRaw ||
+        location ||
+        followUpDate ||
+        conditionTags.length ||
+        testTags.length,
+    );
+    if (!hasContent) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const draft: SavedUploadDraft = {
+          memberId,
+          docType,
+          docDate,
+          patientNameRaw,
+          doctorName,
+          clinicName,
+          location,
+          conditionTags,
+          testTags,
+          note,
+          followUpDate,
+          savedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(UPLOAD_DRAFT_KEY, JSON.stringify(draft));
+      } catch {
+        // ignore storage quota errors
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    isEdit,
+    mode,
+    pendingDraft,
+    memberId,
+    docType,
+    docDate,
+    patientNameRaw,
+    doctorName,
+    clinicName,
+    location,
+    conditionTags,
+    testTags,
+    note,
+    followUpDate,
+  ]);
 
   useEffect(() => {
     setMembers(cachedMembers);
@@ -817,6 +924,7 @@ export function UploadPage() {
         await removeStorageFiles(removedExistingPaths);
       }
 
+      clearUploadDraft();
       invalidateDocuments();
       toast({ message: isEdit ? 'Changes saved.' : 'Saved to VaultMed!', tone: 'success' });
       navigate(`/documents/${docId}`, { replace: true });
@@ -998,6 +1106,79 @@ export function UploadPage() {
         <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900 font-medium">
           <Share2 className="w-4 h-4 shrink-0 text-teal-700" aria-hidden="true" />
           <span>{shareBanner}</span>
+        </div>
+      )}
+
+      {!isEdit && mode === 'single' && pendingDraft && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-900">
+          <span>
+            You have an unsaved draft from earlier
+            {pendingDraft.clinicName || pendingDraft.doctorName
+              ? ` (${pendingDraft.clinicName || pendingDraft.doctorName})`
+              : ''}
+            .
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingDraft.memberId) setMemberId(pendingDraft.memberId);
+                setDocType(pendingDraft.docType);
+                setDocDate(pendingDraft.docDate);
+                setPatientNameRaw(pendingDraft.patientNameRaw);
+                setDoctorName(pendingDraft.doctorName);
+                setClinicName(pendingDraft.clinicName);
+                setLocation(pendingDraft.location);
+                setConditionTags(pendingDraft.conditionTags ?? []);
+                setTestTags(pendingDraft.testTags ?? []);
+                setNote(pendingDraft.note);
+                setFollowUpDate(pendingDraft.followUpDate);
+                setPendingDraft(null);
+                toast({ message: 'Draft details restored — just re-attach your file.', tone: 'info' });
+              }}
+              className="min-h-10 px-3 rounded-lg bg-white border border-amber-200 text-amber-900 font-semibold cursor-pointer hover:bg-amber-100"
+            >
+              Restore Draft
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearUploadDraft();
+                setPendingDraft(null);
+              }}
+              className="min-h-10 px-2.5 rounded-lg text-amber-900 hover:bg-amber-100 font-medium cursor-pointer"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isEdit && mode === 'single' && (
+        <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500">
+          <span
+            className={`px-2.5 py-1 rounded-full border ${
+              files.length > 0
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-teal-50 border-teal-200 text-teal-800'
+            }`}
+          >
+            1. Files{files.length > 0 ? ` (${files.length})` : ''}
+          </span>
+          <span className="text-slate-400" aria-hidden="true">/</span>
+          <span
+            className={`px-2.5 py-1 rounded-full border ${
+              memberId
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-slate-100 border-slate-200 text-slate-600'
+            }`}
+          >
+            2. Who &amp; Details
+          </span>
+          <span className="text-slate-400" aria-hidden="true">/</span>
+          <span className="px-2.5 py-1 rounded-full border bg-slate-100 border-slate-200 text-slate-600">
+            3. Save
+          </span>
         </div>
       )}
 
@@ -1598,8 +1779,9 @@ export function UploadPage() {
                     Who can see this report?
                   </span>
                   {activeSpace && (
-                    <span className="text-[11px] font-medium text-teal-700">
-                      {activeSpace.is_default ? activeSpace.name : `🔒 ${activeSpace.name}`}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700">
+                      {!activeSpace.is_default && <Lock className="w-3 h-3" aria-hidden="true" />}
+                      {activeSpace.name}
                     </span>
                   )}
                 </div>
@@ -1607,7 +1789,7 @@ export function UploadPage() {
                   <button
                     type="button"
                     onClick={() => setShareMode('space')}
-                    className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
                       shareMode === 'space'
                         ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-white text-slate-700 border-slate-200'
@@ -1618,7 +1800,7 @@ export function UploadPage() {
                   <button
                     type="button"
                     onClick={() => setShareMode('private')}
-                    className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
                       shareMode === 'private'
                         ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-white text-slate-700 border-slate-200'
@@ -1630,7 +1812,7 @@ export function UploadPage() {
                     <button
                       type="button"
                       onClick={() => setShareMode('selected')}
-                      className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                      className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
                         shareMode === 'selected'
                           ? 'bg-teal-700 text-white border-teal-700'
                           : 'bg-white text-slate-700 border-slate-200'
@@ -1654,13 +1836,13 @@ export function UploadPage() {
                               checked ? prev.filter((e) => e !== clean) : [...prev, clean],
                             )
                           }
-                          className={`min-h-9 px-3 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                          className={`min-h-11 px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                             checked
                               ? 'bg-teal-50 border-teal-700 text-teal-900'
                               : 'bg-white border-slate-200 text-slate-600'
                           }`}
                         >
-                          {checked ? '✓ ' : ''}
+                          {checked && <Check className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />}
                           {person.label && person.label.toLowerCase() !== 'family'
                             ? person.label
                             : person.email}
@@ -1682,7 +1864,7 @@ export function UploadPage() {
                   <button
                     type="button"
                     onClick={toggleVoice}
-                    className={`min-h-9 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                    className={`min-h-11 px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
                       listening
                         ? 'bg-rose-100 text-rose-800'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'

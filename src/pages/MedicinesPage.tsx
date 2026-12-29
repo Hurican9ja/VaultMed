@@ -138,9 +138,7 @@ export function MedicinesPage() {
 
   useEffect(() => {
     if (medicinesTableMissing) {
-      setError(
-        'Run supabase/migrations/0002_phase2_medicines.sql in Supabase SQL Editor to enable the Medicines table.',
-      );
+      setError('Medicines tracking is not turned on yet. Ask the family admin to finish setup.');
     }
   }, [medicinesTableMissing]);
 

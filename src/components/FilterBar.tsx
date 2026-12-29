@@ -1,14 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, X } from 'lucide-react';
 import { COMMON_TEST_TAGS, DEFAULT_CONDITION_CHIPS, DOC_TYPES } from '../lib/constants';
+import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import type { DocType, Member, SearchFilters } from '../lib/types';
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
-}
 
 interface FilterBarProps {
   members: Member[];
@@ -69,8 +63,8 @@ export function FilterBar({
                 className="min-h-10 pl-1.5 pr-2 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span
-                  className={`w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center ${
-                    active ? '' : 'bg-teal-50 text-teal-800'
+                  className={`w-6 h-6 rounded-full border text-[10px] font-bold flex items-center justify-center ${
+                    active ? 'border-transparent' : getMemberAvatarTone(m.id)
                   }`}
                   style={
                     active
@@ -82,7 +76,7 @@ export function FilterBar({
                   }
                   aria-hidden="true"
                 >
-                  {getInitials(m.full_name)}
+                  {getMemberInitials(m.full_name)}
                 </span>
                 <span>{m.full_name}</span>
               </button>
@@ -90,7 +84,7 @@ export function FilterBar({
                 to={`/members/${m.id}`}
                 title={`Open ${m.full_name}'s Health Card`}
                 aria-label={`Open ${m.full_name}'s Health Card`}
-                className={`min-w-9 min-h-10 pr-2.5 pl-1.5 inline-flex items-center justify-center border-l transition-colors rounded-r-full ${
+                className={`min-w-11 min-h-11 pr-2.5 pl-1.5 inline-flex items-center justify-center border-l transition-colors rounded-r-full ${
                   active ? 'hover:opacity-80' : 'border-slate-200 text-slate-500 hover:text-teal-700'
                 }`}
                 style={
@@ -132,7 +126,7 @@ export function FilterBar({
                     key={cond}
                     type="button"
                     onClick={() => onChange({ condition: active ? null : cond })}
-                    className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
                       active
                         ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-slate-100 text-slate-700 border-transparent hover:border-slate-300'

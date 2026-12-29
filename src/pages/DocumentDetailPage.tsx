@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
 import { DOC_TYPE_LABEL, READABILITY_OPTIONS } from '../lib/constants';
+import { getMedicalTermExplanation } from '../lib/medicalGlossary';
 import {
   isDocumentPinned,
   pinDocumentOffline,
@@ -387,34 +388,45 @@ export function DocumentDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {labValues.map((lv, idx) => (
-                  <tr key={`${lv.test}-${idx}`} className="border-b border-slate-100 last:border-0">
-                    <td className="py-2 pr-3 font-medium text-slate-900">{lv.test}</td>
-                    <td className="py-2 pr-3 font-semibold text-slate-900 tabular-nums">
-                      {lv.value} {lv.unit && <span className="font-normal text-slate-500">{lv.unit}</span>}
-                    </td>
-                    <td className="py-2 pr-3 text-xs text-slate-500 tabular-nums">
-                      {lv.ref_range || '—'}
-                    </td>
-                    <td className="py-2">
-                      {lv.flag ? (
-                        <span
-                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                            lv.flag === 'high'
-                              ? 'bg-rose-50 border-rose-200 text-rose-800'
-                              : lv.flag === 'low'
-                                ? 'bg-amber-50 border-amber-200 text-amber-900'
-                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                          }`}
-                        >
-                          {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {labValues.map((lv, idx) => {
+                  const glossary = getMedicalTermExplanation(lv.test);
+                  return (
+                    <tr key={`${lv.test}-${idx}`} className="border-b border-slate-100 last:border-0">
+                      <td className="py-2.5 pr-3">
+                        <div className="font-medium text-slate-900">{lv.test}</div>
+                        {glossary && (
+                          <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                            {glossary}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold text-slate-900 tabular-nums align-top">
+                        {lv.value}{' '}
+                        {lv.unit && <span className="font-normal text-slate-500">{lv.unit}</span>}
+                      </td>
+                      <td className="py-2.5 pr-3 text-xs text-slate-500 tabular-nums align-top">
+                        {lv.ref_range || '—'}
+                      </td>
+                      <td className="py-2.5 align-top">
+                        {lv.flag ? (
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                              lv.flag === 'high'
+                                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                : lv.flag === 'low'
+                                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            }`}
+                          >
+                            {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

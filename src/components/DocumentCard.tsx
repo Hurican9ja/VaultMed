@@ -89,13 +89,17 @@ export function DocumentCard({
             onClick={() => onToggleSelect?.(doc.id)}
             aria-label={selected ? 'Deselect record' : 'Select record'}
             aria-pressed={selected}
-            className={`mt-0.5 shrink-0 w-6 h-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
-              selected
-                ? 'bg-teal-700 border-teal-700 text-white'
-                : 'bg-white border-slate-300 hover:border-teal-300'
-            }`}
+            className="shrink-0 min-w-11 min-h-11 -ml-2 -mt-2 flex items-center justify-center rounded-xl cursor-pointer hover:bg-slate-100/70 transition-colors"
           >
-            {selected && <Check className="w-4 h-4" strokeWidth={3} />}
+            <span
+              className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-colors ${
+                selected
+                  ? 'bg-teal-700 border-teal-700 text-white'
+                  : 'bg-white border-slate-300'
+              }`}
+            >
+              {selected && <Check className="w-4 h-4" strokeWidth={3} />}
+            </span>
           </button>
         )}
         <Link

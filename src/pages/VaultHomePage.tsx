@@ -395,7 +395,7 @@ export function VaultHomePage() {
             <button
               type="button"
               onClick={() => setFilters((prev) => ({ ...prev, query: '' }))}
-              className="min-w-9 min-h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+              className="min-w-11 min-h-11 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
               aria-label="Clear search"
             >
               <X className="w-4 h-4" />
@@ -450,7 +450,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, docType: null }))}
-                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
                   {DOC_TYPE_SHORT[filters.docType]}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -460,7 +460,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, condition: null }))}
-                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
                   {filters.condition}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -470,7 +470,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, testTag: null }))}
-                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
                   Test: {filters.testTag}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -480,7 +480,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, dateFrom: null, dateTo: null }))}
-                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer tabular-nums"
+                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer tabular-nums"
                 >
                   {filters.dateFrom || 'Any'} → {filters.dateTo || 'Now'}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -495,7 +495,7 @@ export function VaultHomePage() {
               type="button"
               onClick={() => setOfflineOnly((v) => !v)}
               aria-pressed={offlineOnly}
-              className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`shrink-0 min-h-11 px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 offlineOnly
                   ? 'bg-teal-700 text-white border-teal-700'
                   : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'

@@ -17,6 +17,8 @@ import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
+import { getMedicalTermExplanation } from '../lib/medicalGlossary';
+import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { useAppBack } from '../lib/useAppBack';
 import { FOOD_NOTE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { formatDocDate } from '../lib/search';
@@ -154,17 +156,27 @@ export function MemberDetailPage() {
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <User className="w-4 h-4 text-teal-700" aria-hidden="true" />
-              <span className="text-xs font-medium text-teal-700 uppercase tracking-wide">
-                Health Card
-              </span>
+          <div className="flex items-center gap-3">
+            <span
+              className={`w-11 h-11 rounded-full border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                member.id,
+              )}`}
+              aria-hidden="true"
+            >
+              {getMemberInitials(member.full_name)}
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <User className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                <span className="text-xs font-medium text-teal-700 uppercase tracking-wide">
+                  Health Card
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{member.full_name}</h1>
+              {member.aliases?.length > 0 && (
+                <p className="text-xs text-slate-500">Also known as: {member.aliases.join(', ')}</p>
+              )}
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{member.full_name}</h1>
-            {member.aliases?.length > 0 && (
-              <p className="text-xs text-slate-500">Also known as: {member.aliases.join(', ')}</p>
-            )}
           </div>
         </div>
 
@@ -208,9 +220,12 @@ export function MemberDetailPage() {
         </div>
       </div>
 
-      {/* Conditions & Notes */}
+      {/* Emergency / Key Conditions & Notes */}
       {(member.conditions?.length > 0 || member.notes) && (
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+        <section className="bg-white rounded-2xl border border-rose-200 p-4 space-y-2.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+            Emergency &amp; Key Info
+          </div>
           {member.conditions?.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {member.conditions.map((c) => (
@@ -223,7 +238,7 @@ export function MemberDetailPage() {
               ))}
             </div>
           )}
-          {member.notes && <p className="text-sm text-slate-700 leading-relaxed">{member.notes}</p>}
+          {member.notes && <p className="text-sm text-slate-800 font-medium leading-relaxed">{member.notes}</p>}
         </section>
       )}
 
@@ -287,42 +302,49 @@ export function MemberDetailPage() {
             Latest Test Results
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-            {latestLabs.map((lv) => (
-              <Link
-                key={lv.test}
-                to={`/documents/${lv.docId}`}
-                className={`rounded-xl border p-3 transition-colors hover:border-teal-300 ${
-                  lv.flag === 'high'
-                    ? 'bg-rose-50 border-rose-200'
-                    : lv.flag === 'low'
-                      ? 'bg-amber-50 border-amber-200'
-                      : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div className="text-[11px] text-slate-600 truncate">{lv.test}</div>
-                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
-                  {lv.value} {lv.unit && <span className="text-xs font-normal text-slate-500">{lv.unit}</span>}
-                </div>
-                <div className="flex items-center justify-between gap-1 mt-1">
-                  <span className="text-[10px] text-slate-500 tabular-nums">
-                    {formatDocDate(lv.date)}
-                  </span>
-                  {lv.flag && (
-                    <span
-                      className={`text-[10px] font-semibold ${
-                        lv.flag === 'high'
-                          ? 'text-rose-800'
-                          : lv.flag === 'low'
-                            ? 'text-amber-900'
-                            : 'text-emerald-800'
-                      }`}
-                    >
-                      {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
-                    </span>
+            {latestLabs.map((lv) => {
+              const glossary = getMedicalTermExplanation(lv.test);
+              return (
+                <Link
+                  key={lv.test}
+                  to={`/documents/${lv.docId}`}
+                  title={glossary ?? undefined}
+                  className={`rounded-xl border p-3 transition-colors hover:border-teal-300 ${
+                    lv.flag === 'high'
+                      ? 'bg-rose-50 border-rose-200'
+                      : lv.flag === 'low'
+                        ? 'bg-amber-50 border-amber-200'
+                        : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="text-[11px] font-medium text-slate-700 truncate">{lv.test}</div>
+                  {glossary && (
+                    <div className="text-[10px] text-slate-500 truncate mt-0.5">{glossary}</div>
                   )}
-                </div>
-              </Link>
-            ))}
+                  <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                    {lv.value} {lv.unit && <span className="text-xs font-normal text-slate-500">{lv.unit}</span>}
+                  </div>
+                  <div className="flex items-center justify-between gap-1 mt-1">
+                    <span className="text-[10px] text-slate-500 tabular-nums">
+                      {formatDocDate(lv.date)}
+                    </span>
+                    {lv.flag && (
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          lv.flag === 'high'
+                            ? 'text-rose-800'
+                            : lv.flag === 'low'
+                              ? 'text-amber-900'
+                              : 'text-emerald-800'
+                        }`}
+                      >
+                        {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </section>
       )}

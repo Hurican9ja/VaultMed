@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useModalHistory } from '../lib/useAppBack';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 export interface ConfirmOptions {
   title: string;
@@ -27,6 +28,8 @@ const ConfirmContext = createContext<ConfirmContextValue | null>(null);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolverRef = useRef<((value: boolean) => void) | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const actionBtnRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -53,7 +56,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!options) return;
-    actionBtnRef.current?.focus();
+    // Safety: default focus to Cancel on destructive confirmations so Enter never deletes accidentally
+    if (options.destructive) {
+      cancelBtnRef.current?.focus();
+    } else {
+      actionBtnRef.current?.focus();
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -66,6 +74,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, [options, close]);
 
   useModalHistory(Boolean(options), () => close(false));
+  useFocusTrap(Boolean(options), dialogRef);
 
   return (
     <ConfirmContext.Provider value={{ confirm }}>
@@ -77,6 +86,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           role="presentation"
         >
           <div
+            ref={dialogRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="vm-confirm-title"
@@ -102,6 +112,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
+                ref={cancelBtnRef}
                 type="button"
                 onClick={() => close(false)}
                 className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer"

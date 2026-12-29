@@ -642,19 +642,25 @@ export function SettingsPage() {
           {activeFamilyTab === 'spaces' && <SpacesManagerCard />}
 
           {activeFamilyTab === 'members' && isAdmin && showAdminSetupHint && (
-            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-1.5 text-xs text-amber-900">
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-2 text-xs text-amber-900">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Turn on Admin Controls &amp; 30-Day Recently Deleted</span>
+                <span>Finish Admin &amp; Trash setup</span>
               </div>
               <p className="leading-relaxed">
-                Run{' '}
-                <code className="px-1.5 py-0.5 rounded bg-white/80">
-                  supabase/migrations/0004_admin_and_trash.sql
-                </code>{' '}
-                once in your Supabase SQL Editor to turn on adding/removing family members right
-                here and 30-day Recently Deleted recovery.
+                Complete one quick step in Supabase to turn on in-app family controls and 30-day
+                Recently Deleted recovery.
               </p>
+              <details>
+                <summary className="cursor-pointer font-semibold">Admin setup info</summary>
+                <p className="mt-1.5 leading-relaxed">
+                  Run{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-white/80">
+                    supabase/migrations/0004_admin_and_trash.sql
+                  </code>{' '}
+                  once in your Supabase SQL Editor.
+                </p>
+              </details>
             </section>
           )}
 
@@ -683,13 +689,18 @@ export function SettingsPage() {
             </div>
 
             {!requestsSupported && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
-                Run{' '}
-                <code className="px-1 py-0.5 rounded bg-white/80">
-                  supabase/migrations/0005_access_requests.sql
-                </code>{' '}
-                in Supabase SQL Editor to turn on 1-tap <strong>Request Access</strong> approvals.
-              </div>
+              <details className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
+                <summary className="cursor-pointer font-semibold">
+                  Turn on 1-tap Request Access approvals
+                </summary>
+                <p className="mt-1.5">
+                  Run{' '}
+                  <code className="px-1 py-0.5 rounded bg-white/80">
+                    supabase/migrations/0005_access_requests.sql
+                  </code>{' '}
+                  in Supabase SQL Editor.
+                </p>
+              </details>
             )}
 
             {pendingRequests.length > 0 && (

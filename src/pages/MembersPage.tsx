@@ -7,6 +7,7 @@ import { useToast } from '../components/ToastProvider';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { DEFAULT_CONDITION_CHIPS } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { supabase } from '../lib/supabase';
 import { isMissingDeletedAtError } from '../lib/trash';
 import type { Member } from '../lib/types';
@@ -25,13 +26,6 @@ const EMPTY_FORM: MemberFormState = {
   conditions: [],
   notes: '',
 };
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
-}
 
 export function MembersPage() {
   const confirm = useConfirm();
@@ -304,10 +298,12 @@ export function MembersPage() {
                 <div className="flex items-start justify-between gap-2">
                   <Link to={`/members/${member.id}`} className="min-w-0 flex-1 group flex items-center gap-3">
                     <span
-                      className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold flex items-center justify-center shrink-0"
+                      className={`w-10 h-10 rounded-full border text-xs font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                        member.id,
+                      )}`}
                       aria-hidden="true"
                     >
-                      {getInitials(member.full_name)}
+                      {getMemberInitials(member.full_name)}
                     </span>
                     <div className="min-w-0">
                       <h3 className="font-semibold text-slate-900 text-base group-hover:text-teal-700 transition-colors inline-flex items-center gap-1 max-w-full">
@@ -366,13 +362,13 @@ export function MembersPage() {
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                   <Link
                     to={`/members/${member.id}`}
-                    className="min-h-9 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center"
+                    className="min-h-11 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center"
                   >
                     Open Health Card
                   </Link>
                   <Link
                     to={`/upload?member=${member.id}`}
-                    className="min-h-9 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-medium inline-flex items-center gap-1.5"
+                    className="min-h-11 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-medium inline-flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                     Add Report

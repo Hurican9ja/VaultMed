@@ -16,7 +16,7 @@ import {
 import type { FamilyDirectoryEntry, SpaceMemberRecord, SpaceRecord } from '../lib/types';
 
 export function SpacesManagerCard() {
-  const { user, canCreateSpace } = useAuth();
+  const { user, isAdmin, canCreateSpace } = useAuth();
   const { spaces, spacesSupported, activeSpaceId, setActiveSpaceId, refreshSpaces } =
     useVaultCache();
   const confirm = useConfirm();
@@ -74,19 +74,28 @@ export function SpacesManagerCard() {
 
   if (!spacesSupported) {
     return (
-      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-1.5 text-xs text-amber-900">
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-2 text-xs text-amber-900">
         <div className="font-semibold text-sm flex items-center gap-2">
           <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-          Turn on Private Family Spaces
+          Private Family Spaces aren&apos;t turned on yet
         </div>
         <p className="leading-relaxed">
-          Run{' '}
-          <code className="px-1.5 py-0.5 rounded bg-white/80">
-            supabase/migrations/0007_private_spaces.sql
-          </code>{' '}
-          once in your Supabase SQL Editor to let approved accounts create their own private spaces
-          and pick who can see each report.
+          {isAdmin
+            ? 'Turn this on once in Supabase to let approved family members create their own private spaces and pick who can see each report.'
+            : 'Ask the family admin if you need a private space for your own records.'}
         </p>
+        {isAdmin && (
+          <details className="pt-1">
+            <summary className="cursor-pointer font-semibold">Admin setup info</summary>
+            <p className="mt-1.5 leading-relaxed">
+              Run{' '}
+              <code className="px-1.5 py-0.5 rounded bg-white/80">
+                supabase/migrations/0007_private_spaces.sql
+              </code>{' '}
+              once in your Supabase SQL Editor.
+            </p>
+          </details>
+        )}
       </section>
     );
   }
@@ -361,7 +370,7 @@ export function SpacesManagerCard() {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleRemoveMember(selectedSpaceId, m.email)}
-                        className="min-h-9 px-3 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer"
+                        className="min-h-11 px-3 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer"
                       >
                         Remove
                       </button>

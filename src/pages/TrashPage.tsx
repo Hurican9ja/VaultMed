@@ -11,6 +11,7 @@ import {
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/ToastProvider';
 import { useVaultCache } from '../context/VaultCacheContext';
+import { useAuth } from '../context/AuthContext';
 import { DOC_TYPE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { useAppBack } from '../lib/useAppBack';
@@ -28,6 +29,7 @@ import type { DocumentRecord, MedicineRecord } from '../lib/types';
 export function TrashPage() {
   const confirm = useConfirm();
   const toast = useToast();
+  const { isAdmin } = useAuth();
   const goBack = useAppBack('/settings');
   const { members, refreshMedicines, refreshTrashCount, invalidateDocuments } = useVaultCache();
 
@@ -222,12 +224,22 @@ export function TrashPage() {
             <span>30-Day Recently Deleted is not turned on yet</span>
           </div>
           <p className="text-xs leading-relaxed">
-            Ask the admin to run{' '}
-            <code className="px-1.5 py-0.5 rounded bg-white/80">
-              supabase/migrations/0004_admin_and_trash.sql
-            </code>{' '}
-            in the Supabase SQL Editor to turn on Recently Deleted and Family Admin controls.
+            {isAdmin
+              ? 'Turn this on once in Supabase to recover deleted reports and medicines for 30 days.'
+              : 'Ask the family admin if you want 30-day deleted item recovery turned on.'}
           </p>
+          {isAdmin && (
+            <details className="text-xs pt-1">
+              <summary className="cursor-pointer font-semibold">Admin setup info</summary>
+              <p className="mt-1.5 leading-relaxed">
+                Run{' '}
+                <code className="px-1.5 py-0.5 rounded bg-white/80">
+                  supabase/migrations/0004_admin_and_trash.sql
+                </code>{' '}
+                in your Supabase SQL Editor.
+              </p>
+            </details>
+          )}
         </div>
       ) : totalCount === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">

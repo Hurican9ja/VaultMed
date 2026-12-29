@@ -20,6 +20,7 @@ import {
 } from '../lib/share';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { useModalHistory } from '../lib/useAppBack';
+import { useFocusTrap } from '../lib/useFocusTrap';
 import type { DocumentRecord } from '../lib/types';
 
 interface ShareModalProps {
@@ -42,6 +43,7 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
   const [links, setLinks] = useState<ExpiringShareLink[] | null>(null);
   const [copiedLinks, setCopiedLinks] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -74,6 +76,7 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
   }, [open, onClose]);
 
   useModalHistory(open && docs.length > 0, onClose);
+  useFocusTrap(open && docs.length > 0, dialogRef);
 
   if (!open || docs.length === 0) return null;
 
@@ -169,6 +172,7 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="vm-share-title"

@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { checkServerAiStatus } from '../lib/aiSettings';
+import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import {
   getSavedTextSize,
   getSavedTheme,
@@ -32,21 +33,6 @@ import {
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
-const AVATAR_TONES = [
-  'bg-teal-50 text-teal-800 border-teal-200',
-  'bg-emerald-50 text-emerald-800 border-emerald-200',
-  'bg-sky-50 text-sky-800 border-sky-200',
-  'bg-amber-50 text-amber-900 border-amber-200',
-  'bg-rose-50 text-rose-800 border-rose-200',
-];
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -172,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 {spaces.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.is_default ? s.name : `🔒 ${s.name}`}
+                    {s.is_default ? s.name : `${s.name} (Private)`}
                   </option>
                 ))}
               </select>
@@ -211,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 Family
               </div>
-              {members.map((member, idx) => (
+              {members.map((member) => (
                 <NavLink
                   key={member.id}
                   to={`/members/${member.id}`}
@@ -224,12 +210,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   }
                 >
                   <span
-                    className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                      AVATAR_TONES[idx % AVATAR_TONES.length]
-                    }`}
+                    className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                      member.id,
+                    )}`}
                     aria-hidden="true"
                   >
-                    {getInitials(member.full_name)}
+                    {getMemberInitials(member.full_name)}
                   </span>
                   <span className="truncate">{member.full_name}</span>
                 </NavLink>

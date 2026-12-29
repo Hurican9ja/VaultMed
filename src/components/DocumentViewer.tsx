@@ -183,7 +183,7 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
               href={viewUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-9 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-medium inline-flex items-center gap-1.5"
+              className="min-h-11 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-medium inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Open
             </a>
@@ -192,7 +192,7 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
             type="button"
             disabled={downloading}
             onClick={() => void handleDownload()}
-            className="min-h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="min-h-11 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
             {downloading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -204,7 +204,7 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
           <button
             type="button"
             onClick={() => setFullscreen((f) => !f)}
-            className="min-h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+            className="min-h-11 min-w-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
             aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen viewer'}
             title={fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
           >
@@ -271,7 +271,7 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
                     <button
                       type="button"
                       onClick={() => zoomOut()}
-                      className="w-9 h-9 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+                      className="min-w-11 min-h-11 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
                       aria-label="Zoom out"
                     >
                       <ZoomOut className="w-4 h-4" />
@@ -279,7 +279,7 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
                     <button
                       type="button"
                       onClick={() => zoomIn()}
-                      className="w-9 h-9 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+                      className="min-w-11 min-h-11 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
                       aria-label="Zoom in"
                     >
                       <ZoomIn className="w-4 h-4" />
@@ -287,7 +287,7 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
                     <button
                       type="button"
                       onClick={() => resetTransform()}
-                      className="w-9 h-9 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+                      className="min-w-11 min-h-11 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
                       aria-label="Reset zoom"
                     >
                       <RotateCcw className="w-4 h-4" />

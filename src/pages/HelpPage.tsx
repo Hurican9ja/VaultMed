@@ -64,7 +64,7 @@ const GUIDE_CARDS = [
     icon: Trash2,
     steps: [
       'When you delete a report or medicine, it goes to Recently Deleted for 30 days.',
-      'Open Settings → Recently Deleted (or the sidebar link on computer).',
+      'Open Settings → Storage & Backups → Recently Deleted (or the sidebar link on computer).',
       'Tap Restore to bring it right back.',
     ],
   },
@@ -166,7 +166,7 @@ export function HelpPage() {
             <p className="mt-2 text-xs text-slate-600 leading-relaxed">
               Ask them to tap <strong>Continue with Google</strong> on the login screen and then tap{' '}
               <strong>Request Access</strong>. The family admin will see a waiting banner on Home
-              and in <strong>Settings → Who Can Use VaultMed</strong> to approve them in one tap.
+              and in <strong>Settings → Spaces &amp; Family → Members</strong> to approve them in one tap.
             </p>
           </details>
         </div>

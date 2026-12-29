@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Palette, RotateCcw, Search, Type } from 'lucide-react';
+import { Check, Eye, Palette, RotateCcw, Search, Type } from 'lucide-react';
 import { useToast } from './ToastProvider';
 import {
   DEFAULT_FONT_FAMILY,
@@ -189,8 +189,46 @@ export function AppearanceSection() {
     });
   };
 
+  const handleEasyReading = () => {
+    const mode = activePreset.mode;
+    const targetTheme = mode === 'dark' ? DEFAULT_DARK_THEME_ID : DEFAULT_LIGHT_THEME_ID;
+    const preset = setThemePreset(targetTheme);
+    setActiveThemeId(preset.id);
+    const font = setFont('Atkinson Hyperlegible');
+    setActiveFont(font);
+    setTextSize('large');
+    setTextSizeState('large');
+    toast({
+      message: 'Easy Reading Mode turned on (Large text + Atkinson Hyperlegible).',
+      tone: 'success',
+      replaceKey: 'appearance-easy',
+    });
+  };
+
   return (
     <div className="space-y-4">
+      {/* 1-Tap Easy Reading Preset for Parents / Older Eyes */}
+      <section className="rounded-2xl border border-teal-200 bg-teal-50 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-white border border-teal-200 text-teal-700 flex items-center justify-center shrink-0">
+            <Eye className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-teal-900">Easy Reading Mode</div>
+            <div className="text-xs text-slate-600">
+              1 tap sets Large Text (A+), crisp font &amp; clean contrast on this device.
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleEasyReading}
+          className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+        >
+          Turn On Easy Reading
+        </button>
+      </section>
+
       {/* Clean 3-tab switcher: Themes | Fonts | Text Size */}
       <div
         role="tablist"

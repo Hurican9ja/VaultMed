@@ -237,7 +237,7 @@ export function SecurityOfflineCard({
                 <button
                   type="button"
                   onClick={() => void handleRemoveSinglePinned(doc)}
-                  className="min-w-9 min-h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-700 flex items-center justify-center cursor-pointer shrink-0"
+                  className="min-w-11 min-h-11 rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-700 flex items-center justify-center cursor-pointer shrink-0"
                   aria-label={`Remove offline copy of ${doc.title}`}
                 >
                   <Trash2 className="w-4 h-4" />

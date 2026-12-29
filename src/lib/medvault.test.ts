@@ -8,6 +8,8 @@ import {
   parseStoredSupabaseSession,
 } from './authBoot';
 import { isEncryptedPayload, isValidPinFormat } from './offlineCrypto';
+import { getMedicalTermExplanation } from './medicalGlossary';
+import { getMemberAvatarTone, getMemberInitials } from './memberColors';
 import { isMissingSpacesError } from './spaces';
 import {
   detectDeviceLabel,
@@ -742,5 +744,25 @@ describe('persistent auth, offline crypto & private spaces helpers', () => {
     expect(isMissingSpacesError({ message: 'column "space_id" does not exist' })).toBe(true);
     expect(isMissingSpacesError({ message: 'column can_create_space missing' })).toBe(true);
     expect(isMissingSpacesError({ code: '42501', message: 'permission denied' })).toBe(false);
+  });
+});
+
+describe('UX Masterplan helpers: medical glossary & consistent member identity', () => {
+  it('explains common lab tests in plain English offline', () => {
+    expect(getMedicalTermExplanation('HbA1c')).toContain('blood sugar');
+    expect(getMedicalTermExplanation('Serum Creatinine')).toContain('kidney');
+    expect(getMedicalTermExplanation('TSH')).toContain('thyroid');
+    expect(getMedicalTermExplanation('OCT Macula')).toContain('eye');
+    expect(getMedicalTermExplanation('Unknown Panel XYZ')).toBeNull();
+    expect(getMedicalTermExplanation('')).toBeNull();
+  });
+
+  it('assigns deterministic avatar tones and clean initials per family member', () => {
+    const toneA = getMemberAvatarTone('member-uuid-1');
+    const toneB = getMemberAvatarTone('member-uuid-1');
+    expect(toneA).toBe(toneB);
+    expect(getMemberInitials('Rohan Sharma')).toBe('RS');
+    expect(getMemberInitials('Papa')).toBe('PA');
+    expect(getMemberInitials('')).toBe('?');
   });
 });
