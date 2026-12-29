@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Check, FolderPlus, Loader2, Lock, Trash2, Users } from 'lucide-react';
+import { Check, FolderPlus, Loader2, Lock, Search, Trash2, Users, X } from 'lucide-react';
 import { useConfirm } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 import { useAuth } from '../context/AuthContext';
@@ -26,6 +26,15 @@ function hasCustomLabel(entry: FamilyDirectoryEntry): boolean {
   return Boolean(label && label.toLowerCase() !== 'family');
 }
 
+function matchesMemberSearch(entry: FamilyDirectoryEntry, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    entry.email.toLowerCase().includes(q) ||
+    (entry.label ?? '').toLowerCase().includes(q)
+  );
+}
+
 export function SpacesManagerCard() {
   const { user, isAdmin, canCreateSpace } = useAuth();
   const { spaces, spacesSupported, activeSpaceId, setActiveSpaceId, refreshSpaces } =
@@ -38,20 +47,32 @@ export function SpacesManagerCard() {
   const [directory, setDirectory] = useState<FamilyDirectoryEntry[]>([]);
   const [loadingDirectory, setLoadingDirectory] = useState(false);
 
-  // Create form state (1-step: Name + pick members to share with!)
+  // Create form state (1-step: Name + searchable member picker)
   const [newSpaceName, setNewSpaceName] = useState('');
   const [newSpaceShareEmails, setNewSpaceShareEmails] = useState<string[]>([]);
+  const [createMemberQuery, setCreateMemberQuery] = useState('');
   const [creating, setCreating] = useState(false);
 
-  // Per-space member management (always visible inline on owned private spaces)
+  // Per-space member management (always visible inline with search)
   const [membersBySpace, setMembersBySpace] = useState<Record<string, SpaceMemberRecord[]>>({});
   const [loadingSpaceIds, setLoadingSpaceIds] = useState<Record<string, boolean>>({});
+  const [spaceMemberQueries, setSpaceMemberQueries] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const otherFamilyMembers = useMemo(
     () => directory.filter((d) => d.email.toLowerCase() !== currentEmail),
     [directory, currentEmail],
+  );
+
+  const directoryByEmail = useMemo(
+    () => new Map(directory.map((d) => [d.email.toLowerCase(), d])),
+    [directory],
+  );
+
+  const filteredCreateMembers = useMemo(
+    () => otherFamilyMembers.filter((m) => matchesMemberSearch(m, createMemberQuery)),
+    [otherFamilyMembers, createMemberQuery],
   );
 
   const ownedPrivateSpaces = useMemo(
@@ -140,7 +161,6 @@ export function SpacesManagerCard() {
         ownerEmail: user.email,
       });
 
-      // Immediately share with every family member checked during creation
       if (newSpaceShareEmails.length > 0) {
         await Promise.all(
           newSpaceShareEmails.map((email) =>
@@ -158,6 +178,7 @@ export function SpacesManagerCard() {
       await loadMembersForSpace(created.id);
       setActiveSpaceId(created.id);
       setNewSpaceName('');
+      setCreateMemberQuery('');
       const sharedCount = newSpaceShareEmails.length;
       setNewSpaceShareEmails([]);
       toast({
@@ -278,7 +299,7 @@ export function SpacesManagerCard() {
 
   return (
     <div className="space-y-4">
-      {/* 1. Create Private Space + Choose Members in one clear step */}
+      {/* 1. Create Private Space + Searchable Member Picker */}
       {canCreateSpace ? (
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
           <div className="flex items-start gap-2.5">
@@ -308,8 +329,7 @@ export function SpacesManagerCard() {
               />
             </label>
 
-            {/* Tappable Family Member Checklist */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-700">
                   Who can see documents uploaded here?
@@ -333,6 +353,47 @@ export function SpacesManagerCard() {
                 )}
               </div>
 
+              {/* Selected Member Chips (always visible even while searching) */}
+              {newSpaceShareEmails.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {newSpaceShareEmails.map((em) => {
+                    const entry = directoryByEmail.get(em);
+                    return (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => toggleNewShareEmail(em)}
+                        className="min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                        title={`Remove ${em}`}
+                      >
+                        <span className="truncate max-w-[180px]">
+                          {entry ? displayPersonName(entry) : em}
+                        </span>
+                        <X className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Search bar by name or email */}
+              {otherFamilyMembers.length > 0 && (
+                <div className="relative">
+                  <Search
+                    className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={createMemberQuery}
+                    onChange={(e) => setCreateMemberQuery(e.target.value)}
+                    placeholder="Search by name or email…"
+                    aria-label="Search family members by name or email"
+                    className="w-full min-h-10 rounded-xl border border-slate-200 pl-9 pr-3 text-sm"
+                  />
+                </div>
+              )}
+
               {loadingDirectory ? (
                 <div className="flex items-center gap-2 text-xs text-slate-500 py-1">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading family members…
@@ -341,9 +402,13 @@ export function SpacesManagerCard() {
                 <p className="text-xs text-slate-500">
                   No other family accounts added yet — only you will see this space.
                 </p>
+              ) : filteredCreateMembers.length === 0 ? (
+                <p className="text-xs text-slate-500 py-2 text-center">
+                  No accounts match &ldquo;{createMemberQuery}&rdquo;.
+                </p>
               ) : (
-                <div className="space-y-1.5">
-                  {otherFamilyMembers.map((person) => {
+                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                  {filteredCreateMembers.map((person) => {
                     const clean = person.email.toLowerCase();
                     const checked = newSpaceShareEmails.includes(clean);
                     return (
@@ -409,7 +474,7 @@ export function SpacesManagerCard() {
         </section>
       )}
 
-      {/* 2. Your Spaces — tap to switch + manage sharing right inline */}
+      {/* 2. Your Spaces — tap to switch + searchable inline sharing */}
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
@@ -432,6 +497,10 @@ export function SpacesManagerCard() {
             const sharedList = membersBySpace[space.id] ?? [];
             const loadingList = Boolean(loadingSpaceIds[space.id]);
             const sharedMap = new Map(sharedList.map((m) => [m.email.toLowerCase(), m]));
+            const spaceQuery = spaceMemberQueries[space.id] ?? '';
+            const visibleMembers = otherFamilyMembers.filter((m) =>
+              matchesMemberSearch(m, spaceQuery),
+            );
 
             return (
               <div
@@ -490,80 +559,108 @@ export function SpacesManagerCard() {
                   )}
                 </div>
 
-                {/* Inline tappable sharing checklist for owned private spaces */}
                 {isOwner && otherFamilyMembers.length > 0 && (
                   <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
                     <div className="text-[11px] font-semibold text-slate-700">
                       Members who can see uploads in &ldquo;{space.name}&rdquo;:
                     </div>
-                    <div className="space-y-1.5">
-                      {otherFamilyMembers.map((person) => {
-                        const clean = person.email.toLowerCase();
-                        const membership = sharedMap.get(clean);
-                        const isShared = Boolean(membership);
-                        const rowBusy = busyKey === `${space.id}:${clean}`;
 
-                        return (
-                          <div
-                            key={clean}
-                            className={`rounded-xl border p-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                              isShared ? 'border-teal-300' : 'border-slate-200'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              disabled={rowBusy || loadingList}
-                              aria-pressed={isShared}
-                              onClick={() => void handleToggleSpaceMember(space, clean, isShared)}
-                              className="flex items-center gap-2.5 text-left min-w-0 flex-1 min-h-10 cursor-pointer disabled:opacity-60"
+                    {otherFamilyMembers.length > 3 && (
+                      <div className="relative">
+                        <Search
+                          className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={spaceQuery}
+                          onChange={(e) =>
+                            setSpaceMemberQueries((prev) => ({
+                              ...prev,
+                              [space.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Search by name or email…"
+                          aria-label={`Search members for ${space.name}`}
+                          className="w-full min-h-10 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                      {visibleMembers.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-2 text-center">
+                          No accounts match &ldquo;{spaceQuery}&rdquo;.
+                        </p>
+                      ) : (
+                        visibleMembers.map((person) => {
+                          const clean = person.email.toLowerCase();
+                          const membership = sharedMap.get(clean);
+                          const isShared = Boolean(membership);
+                          const rowBusy = busyKey === `${space.id}:${clean}`;
+
+                          return (
+                            <div
+                              key={clean}
+                              className={`rounded-xl border p-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                                isShared ? 'border-teal-300' : 'border-slate-200'
+                              }`}
                             >
-                              <span
-                                className={`shrink-0 w-6 h-6 rounded-lg border flex items-center justify-center transition-colors ${
-                                  isShared
-                                    ? 'bg-teal-700 border-teal-700 text-white'
-                                    : 'bg-white border-slate-300'
-                                }`}
-                                aria-hidden="true"
+                              <button
+                                type="button"
+                                disabled={rowBusy || loadingList}
+                                aria-pressed={isShared}
+                                onClick={() => void handleToggleSpaceMember(space, clean, isShared)}
+                                className="flex items-center gap-2.5 text-left min-w-0 flex-1 min-h-10 cursor-pointer disabled:opacity-60"
                               >
-                                {rowBusy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : isShared ? (
-                                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                                ) : null}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-900 break-all sm:break-normal">
-                                  {displayPersonName(person)}
-                                </div>
-                                {hasCustomLabel(person) && (
-                                  <div className="text-[11px] text-slate-500 break-all">
-                                    {person.email}
+                                <span
+                                  className={`shrink-0 w-6 h-6 rounded-lg border flex items-center justify-center transition-colors ${
+                                    isShared
+                                      ? 'bg-teal-700 border-teal-700 text-white'
+                                      : 'bg-white border-slate-300'
+                                  }`}
+                                  aria-hidden="true"
+                                >
+                                  {rowBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : isShared ? (
+                                    <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                                  ) : null}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-900 break-all sm:break-normal">
+                                    {displayPersonName(person)}
                                   </div>
-                                )}
-                              </div>
-                            </button>
+                                  {hasCustomLabel(person) && (
+                                    <div className="text-[11px] text-slate-500 break-all">
+                                      {person.email}
+                                    </div>
+                                  )}
+                                </div>
+                              </button>
 
-                            {isShared && membership && (
-                              <select
-                                aria-label={`Permission for ${displayPersonName(person)}`}
-                                disabled={rowBusy}
-                                value={membership.role === 'editor' ? 'editor' : 'viewer'}
-                                onChange={(e) =>
-                                  void handleSetMemberRole(
-                                    space,
-                                    clean,
-                                    e.target.value as 'viewer' | 'editor',
-                                  )
-                                }
-                                className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium self-end sm:self-center shrink-0"
-                              >
-                                <option value="viewer">Can view</option>
-                                <option value="editor">Can view &amp; upload</option>
-                              </select>
-                            )}
-                          </div>
-                        );
-                      })}
+                              {isShared && membership && (
+                                <select
+                                  aria-label={`Permission for ${displayPersonName(person)}`}
+                                  disabled={rowBusy}
+                                  value={membership.role === 'editor' ? 'editor' : 'viewer'}
+                                  onChange={(e) =>
+                                    void handleSetMemberRole(
+                                      space,
+                                      clean,
+                                      e.target.value as 'viewer' | 'editor',
+                                    )
+                                  }
+                                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium self-end sm:self-center shrink-0"
+                                >
+                                  <option value="viewer">Can view</option>
+                                  <option value="editor">Can view &amp; upload</option>
+                                </select>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 )}

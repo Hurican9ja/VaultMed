@@ -738,13 +738,24 @@ describe('persistent auth, offline crypto & private spaces helpers', () => {
     expect(isEncryptedPayload(new Uint8Array(32))).toBe(false);
   });
 
-  it('detects missing spaces migration errors cleanly', () => {
+  it('detects missing spaces migration errors without masking RLS errors', () => {
     expect(isMissingSpacesError({ code: '42P01' })).toBe(true);
     expect(isMissingSpacesError({ code: '42703' })).toBe(true);
     expect(isMissingSpacesError({ code: 'PGRST205' })).toBe(true);
     expect(isMissingSpacesError({ message: 'column "space_id" does not exist' })).toBe(true);
-    expect(isMissingSpacesError({ message: 'column can_create_space missing' })).toBe(true);
+    expect(isMissingSpacesError({ message: 'could not find column can_create_space' })).toBe(true);
     expect(isMissingSpacesError({ code: '42501', message: 'permission denied' })).toBe(false);
+    expect(
+      isMissingSpacesError({
+        message: 'new row violates row-level security policy for table "spaces"',
+      }),
+    ).toBe(false);
+    expect(
+      isMissingSpacesError({
+        code: '23514',
+        message: 'new row for relation "spaces" violates check constraint',
+      }),
+    ).toBe(false);
   });
 });
 

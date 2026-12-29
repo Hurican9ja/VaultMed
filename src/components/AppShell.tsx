@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
+import { ProfileNamePrompt } from './ProfileNamePrompt';
 import { checkServerAiStatus } from '../lib/aiSettings';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import {
@@ -388,6 +389,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Encrypted Offline Upload Queue Banner */}
         <OfflineQueueBanner />
+
+        {/* Friendly one-time display name prompt for accounts without a name */}
+        <ProfileNamePrompt />
 
         {/* Mobile Space Switcher (only shown when user has multiple spaces) */}
         {showSpaceSwitcher && spaces.length > 1 && (

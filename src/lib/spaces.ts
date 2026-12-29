@@ -6,15 +6,28 @@ export function isMissingSpacesError(err: unknown): boolean {
   const rec = err as { code?: unknown; message?: unknown };
   const code = String(rec.code ?? '');
   const msg = String(rec.message ?? '').toLowerCase();
+
+  // Never treat RLS / policy / constraint errors as "migration missing"
+  if (
+    code === '42501' ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied') ||
+    msg.includes('violates check constraint') ||
+    msg.includes('duplicate key')
+  ) {
+    return false;
+  }
+
+  if (code === '42P01' || code === '42703' || code === 'PGRST204' || code === 'PGRST205') {
+    return true;
+  }
+
   return (
-    code === '42P01' ||
-    code === '42703' ||
-    code === 'PGRST204' ||
-    code === 'PGRST205' ||
-    msg.includes('spaces') ||
-    msg.includes('space_id') ||
-    msg.includes('can_create_space') ||
-    msg.includes('shared_with_emails')
+    (msg.includes('does not exist') || msg.includes('could not find')) &&
+    (msg.includes('spaces') ||
+      msg.includes('space_id') ||
+      msg.includes('can_create_space') ||
+      msg.includes('shared_with_emails'))
   );
 }
 
@@ -148,4 +161,29 @@ export async function updateDocumentSharing(
     .update({ shared_with_emails: normalized })
     .eq('id', docId);
   if (error) throw error;
+}
+
+/**
+ * Updates the signed-in account holder's own display name in both Supabase Auth
+ * user_metadata and public.allowed_emails.label (via safe RPC when 0008 is applied).
+ */
+export async function updateMyDisplayName(name: string): Promise<string> {
+  const clean = name.trim().slice(0, 80);
+  if (!clean) throw new Error('Please enter your name.');
+
+  const { error: authErr } = await supabase.auth.updateUser({
+    data: { full_name: clean },
+  });
+  if (authErr) throw authErr;
+
+  const { error: rpcErr } = await supabase.rpc('update_my_display_name', { p_name: clean });
+  if (rpcErr) {
+    const code = String(rpcErr.code ?? '');
+    const msg = String(rpcErr.message ?? '').toLowerCase();
+    // Gracefully skip DB label sync only if migration 0008 has not been run yet
+    if (code !== 'PGRST202' && code !== '42883' && !msg.includes('could not find the function')) {
+      throw rpcErr;
+    }
+  }
+  return clean;
 }

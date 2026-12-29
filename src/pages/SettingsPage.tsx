@@ -64,7 +64,7 @@ import {
 } from '../lib/pushNotifications';
 import { formatBytes } from '../lib/search';
 import { getSavedFont } from '../lib/fonts';
-import { isMissingSpacesError, setAccountCanCreateSpace } from '../lib/spaces';
+import { isMissingSpacesError, setAccountCanCreateSpace, updateMyDisplayName } from '../lib/spaces';
 import { supabase } from '../lib/supabase';
 import { getSavedTextSize, getSavedThemePreset, THEME_CHANGE_EVENT } from '../lib/theme';
 import { isMissingDeletedAtError } from '../lib/trash';
@@ -184,6 +184,35 @@ export function SettingsPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [addingEmail, setAddingEmail] = useState(false);
+
+  // Account display name editor state
+  const myDisplayName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : '';
+  const [editingMyName, setEditingMyName] = useState(false);
+  const [myNameDraft, setMyNameDraft] = useState(myDisplayName);
+  const [savingMyName, setSavingMyName] = useState(false);
+
+  const handleSaveMyName = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!myNameDraft.trim()) return;
+    setSavingMyName(true);
+    try {
+      const saved = await updateMyDisplayName(myNameDraft);
+      setMyNameDraft(saved);
+      setEditingMyName(false);
+      await loadAllowedEmails();
+      toast({ message: `Saved your name as "${saved}".`, tone: 'success' });
+    } catch (err) {
+      toast({
+        message: toFriendlyErrorMessage(err, 'Could not save your name.'),
+        tone: 'error',
+      });
+    } finally {
+      setSavingMyName(false);
+    }
+  };
 
   // Admin Web Push notification state (access requests only)
   const pushSupport = getPushSupportState();
@@ -1476,10 +1505,54 @@ export function SettingsPage() {
                   </span>
                 </div>
                 <div className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                  {user?.email}
+                  {myDisplayName || user?.email}
                 </div>
+                {myDisplayName && (
+                  <div className="text-[11px] text-slate-500 truncate">{user?.email}</div>
+                )}
               </div>
             </div>
+            {editingMyName ? (
+              <form onSubmit={(e) => void handleSaveMyName(e)} className="space-y-2">
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={myNameDraft}
+                  onChange={(e) => setMyNameDraft(e.target.value)}
+                  placeholder="Your full name"
+                  aria-label="Your full name"
+                  className="w-full min-h-10 rounded-xl border border-slate-200 px-3 text-xs"
+                />
+                <div className="flex gap-1.5">
+                  <button
+                    type="submit"
+                    disabled={savingMyName || !myNameDraft.trim()}
+                    className="flex-1 min-h-9 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  >
+                    {savingMyName ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingMyName(false)}
+                    className="min-h-9 px-3 rounded-xl border border-slate-200 text-slate-600 text-xs font-medium cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMyNameDraft(myDisplayName);
+                  setEditingMyName(true);
+                }}
+                className="w-full min-h-10 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer"
+              >
+                {myDisplayName ? 'Edit Your Name' : 'Add Your Full Name'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void signOut()}

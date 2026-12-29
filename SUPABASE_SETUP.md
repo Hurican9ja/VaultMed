@@ -21,6 +21,7 @@ Open **SQL Editor** in the Supabase dashboard and execute each file in order:
 5. [`supabase/migrations/0005_access_requests.sql`](supabase/migrations/0005_access_requests.sql) — Adds `access_requests` for verified self-service onboarding.
 6. [`supabase/migrations/0006_push_notifications.sql`](supabase/migrations/0006_push_notifications.sql) — Adds `admin_push_subscriptions` with admin-only RLS for optional Web Push alerts when someone requests access.
 7. [`supabase/migrations/0007_private_spaces.sql`](supabase/migrations/0007_private_spaces.sql) — Adds privacy-focused family spaces (`spaces`, `space_members`, `allowed_emails.can_create_space`), per-document sharing (`documents.shared_with_emails`), strict database & Storage RLS policies, and `list_family_directory()`.
+8. [`supabase/migrations/0008_account_display_names.sql`](supabase/migrations/0008_account_display_names.sql) — Adds `public.update_my_display_name()` so every family member can save their own full name for sharing pickers and the Members list.
 
 After running `0007_private_spaces.sql`, existing records remain inside the default **Family Vault** space. From **Settings → Spaces & Family → Members**, admins can toggle **Can create space** for specific accounts.
 
