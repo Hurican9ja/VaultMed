@@ -15,6 +15,7 @@ A self-hosted, free-tier ($0/month) Progressive Web App (PWA) for organizing, se
 - **Deterministic Search, Glossary & Lab Trends:** Full-text Postgres search with synonym expansion (for example, `sugar` matching `HbA1c`, `FBS`, and `Diabetes`), member alias resolution, canonicalized lab trend sparklines, offline plain-English lab test explanations, and optional citation-grounded Q&A (`Ask AI`).
 - **Medicines Tracker:** Record printed strips, bottles, and eye drop boxes with brand name, ingredients, strength, form, status (**Taking Now** / **Stopped**), live search, 1-tap **Share List**, prescription links, and manually selected timing pills (**Morning**, **Afternoon**, **Night**).
 - **Health Cards & Sharing:** Per-member printable Health Cards with consistent avatar color coding, **Emergency & Key Info** callout, native OS file sharing, expiring temporary links (`1h`, `24h`, `7d`), direct downloads (auto-ZIP for more than 3 files), and downloadable `.ics` follow-up calendar reminders.
+- **Full Account Profiles (`/profiles` & `/profiles/:userId`):** Every family account holder gets a profile with Google or custom uploaded avatar photo (`256×256px` WebP, client-compressed), full name, relation/bio, a privacy toggle for showing Family Vault uploads on their profile (ON by default; Private Space & *Only me* reports always stay hidden), and a scoped search bar inside each profile's uploads. Keeps **Patient Health Cards** clearly separated from **Account Profiles**.
 - **Encrypted Offline Mode & Upload Queue:** Snapshots, pinned PDFs/photos, and queued offline uploads are locked with **AES-GCM 256-bit encryption** using a non-extractable per-user Web Crypto key. Reports captured without signal queue encrypted in IndexedDB and auto-upload once connectivity returns. Optional 4–6 digit **App Lock PIN** protects shared devices.
 - **30-Day Soft-Delete Trash:** Deleted reports and medicines move to **Recently Deleted** for 30 days with a 1-tap Undo toast, restore, and permanent deletion (including Storage cleanup).
 - **Accessibility & Back Gestures:** WCAG 2.2 AA contrast across all 43 themes (including `≥3.0:1` input borders), modal keyboard focus traps, destructive confirmation dialogs defaulting focus to **Cancel**, `≥44×44px` touch targets, 1-tap **Easy Reading Mode** (`A+` text + `Atkinson Hyperlegible`), proper browser/hardware back gestures (`useAppBack` / `useModalHistory`), built-in **Help & Simple Guide** (`/help`), and plain-language error messages.
@@ -63,7 +64,7 @@ npm install
 
 ### 2. Configure Supabase
 1. Create a free project at [supabase.com](https://supabase.com) in a region near the users.
-2. Open **SQL Editor** and run all seven migrations in strict order:
+2. Open **SQL Editor** and run all ten migrations in strict order:
    1. `supabase/migrations/0001_phase1_init.sql`
    2. `supabase/migrations/0002_phase2_medicines.sql`
    3. `supabase/migrations/0003_phase3_enrichment.sql`
@@ -71,6 +72,9 @@ npm install
    5. `supabase/migrations/0005_access_requests.sql`
    6. `supabase/migrations/0006_push_notifications.sql`
    7. `supabase/migrations/0007_private_spaces.sql`
+   8. `supabase/migrations/0008_account_display_names.sql`
+   9. `supabase/migrations/0009_fix_spaces_rls_and_rpc.sql`
+   10. `supabase/migrations/0010_account_profiles.sql`
 3. Promote the initial administrator account (lowercase email):
    ```sql
    insert into public.allowed_emails (email, label, role)

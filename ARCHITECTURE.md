@@ -17,6 +17,7 @@ Technical overview of the VaultMed client application, database schema, security
 | Table | Purpose |
 |---|---|
 | `public.allowed_emails` | Allowlist of emails permitted to access the vault, with `role` (`'admin' \| 'member'`) and `can_create_space` boolean. |
+| `public.account_profiles` | Self-editable personal profile data (`display_name`, `bio`, `avatar_path`, `avatar_url`, `show_uploads_on_profile` defaulting `true`), isolated from admin-only `allowed_emails`. |
 | `public.access_requests` | Verified sign-ins awaiting admin approval (`'pending' \| 'approved' \| 'declined'`), keyed by lowercase email. |
 | `public.admin_push_subscriptions` | Admin Web Push (VAPID) endpoint subscriptions for instant access-request alerts. |
 | `public.spaces` | Default `Family Vault` space plus user-owned private spaces (`owner_id`, `owner_email`, `is_default`). |
@@ -30,6 +31,10 @@ Technical overview of the VaultMed client application, database schema, security
 - `public.search_documents_v2(...)` (`SECURITY INVOKER`) — Synonym-group aware search (`AND` across groups, `OR` inside each group) returning enrichment columns.
 - `public.search_medicines(...)` (`SECURITY INVOKER`) — Searches medicine fields alongside linked member names and aliases.
 - `public.list_family_directory()` (`SECURITY DEFINER`) — Returns allowlisted email + label pairs to allowed users for private-space and per-document sharing pickers.
+- `public.create_private_space(p_name, p_shared_emails)` (`SECURITY DEFINER`) — Atomically creates a private space and shares it with selected accounts in one transaction.
+- `public.update_my_display_name(p_name)` (`SECURITY DEFINER`) — Lets any allowed account update only its own display name in `allowed_emails.label` and `account_profiles`.
+- `public.list_account_profiles()` (`SECURITY DEFINER`) — Joins `allowed_emails`, `auth.users`, and `account_profiles` for the searchable Accounts directory.
+- `public.list_profile_documents(p_target_user_id)` (`SECURITY DEFINER`) — Returns a user's uploaded documents strictly enforcing `can_access_document(...)`, `deleted_at is null`, and `show_uploads_on_profile`.
 
 ---
 
@@ -38,7 +43,7 @@ Technical overview of the VaultMed client application, database schema, security
 - All tables in `public` enable Row Level Security with explicit grants to `authenticated` only (zero `anon` access).
 - Policies use `TO authenticated` (never deprecated `auth.role()`).
 - Privileged checks live in the non-exposed `private` schema as `SECURITY DEFINER` SQL functions with `set search_path = ''`:
-  - `private.current_user_email()` — Normalized email from JWT claims.
+  - `private.current_user_email()` — Normalized email read authoritatively from `auth.users` (with JWT fallback).
   - `private.is_allowed_user()` — Non-anonymous, email-confirmed user present in `public.allowed_emails`.
   - `private.is_admin_user()` — Same checks plus `role = 'admin'`.
   - `private.is_verified_authenticated_user()` — Non-anonymous, email-confirmed user (used solely for `access_requests` self-submission).
