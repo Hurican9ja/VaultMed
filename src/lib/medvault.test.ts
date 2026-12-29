@@ -8,6 +8,7 @@ import {
   parseStoredSupabaseSession,
 } from './authBoot';
 import { isEncryptedPayload, isValidPinFormat } from './offlineCrypto';
+import { isNetworkUploadFailure } from './offlineUploadQueue';
 import { getMedicalTermExplanation } from './medicalGlossary';
 import { getMemberAvatarTone, getMemberInitials } from './memberColors';
 import { isMissingSpacesError } from './spaces';
@@ -764,5 +765,13 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
     expect(getMemberInitials('Rohan Sharma')).toBe('RS');
     expect(getMemberInitials('Papa')).toBe('PA');
     expect(getMemberInitials('')).toBe('?');
+  });
+
+  it('detects transient offline/network upload failures so reports queue safely', () => {
+    expect(isNetworkUploadFailure(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isNetworkUploadFailure({ status: 0, message: 'offline' })).toBe(true);
+    expect(isNetworkUploadFailure(new Error('Network request failed'))).toBe(true);
+    expect(isNetworkUploadFailure({ status: 403, message: 'permission denied' })).toBe(false);
+    expect(isNetworkUploadFailure({ status: 413, message: 'file too large' })).toBe(false);
   });
 });

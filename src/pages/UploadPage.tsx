@@ -25,7 +25,9 @@ import { FileDropCapture } from '../components/FileDropCapture';
 import { MemberChipPicker } from '../components/MemberChipPicker';
 import { MedicineTagInput, StringTagInput } from '../components/TagInput';
 import { useToast } from '../components/ToastProvider';
+import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
+import { enqueueOfflineUpload, isNetworkUploadFailure } from '../lib/offlineUploadQueue';
 import {
   extractDocumentMetadata,
   getAiSettings,
@@ -193,12 +195,14 @@ export function UploadPage() {
   const goBack = useAppBack(isEdit && editDocId ? `/documents/${editDocId}` : '/');
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
+  const { user } = useAuth();
   const {
     members: cachedMembers,
     recentDocs,
     activeSpace,
     activeSpaceId,
     spacesSupported,
+    isOffline,
     upsertMemberLocal,
     invalidateDocuments,
   } = useVaultCache();
@@ -868,7 +872,60 @@ export function UploadPage() {
     setSaving(true);
     let uploadedPaths: string[] = [];
 
+    const queueForOfflineSync = async () => {
+      if (!user?.id) {
+        throw new Error('Sign in first to save reports offline.');
+      }
+      setUploadProgress('Saving encrypted on this device…');
+      await enqueueOfflineUpload(
+        user.id,
+        {
+          member_id: parsed.data.member_id,
+          doc_type: parsed.data.doc_type,
+          doc_date: parsed.data.doc_date ?? null,
+          patient_name_raw: parsed.data.patient_name_raw ?? null,
+          doctor_name: parsed.data.doctor_name ?? null,
+          clinic_name: parsed.data.clinic_name ?? null,
+          location: parsed.data.location ?? null,
+          condition_tags: parsed.data.condition_tags,
+          test_tags: parsed.data.test_tags,
+          medicine_tags: parsed.data.medicine_tags,
+          readability: parsed.data.readability,
+          note: parsed.data.note ?? null,
+          lab_values: parsed.data.lab_values ?? [],
+          follow_up_date: parsed.data.follow_up_date ?? null,
+          ai_summary: parsed.data.ai_summary ?? null,
+          file_hashes: fileHashes,
+          ...(spacesSupported
+            ? {
+                ...(activeSpaceId ? { space_id: activeSpaceId } : {}),
+                shared_with_emails:
+                  shareMode === 'space'
+                    ? null
+                    : shareMode === 'private'
+                      ? []
+                      : selectedShareEmails,
+              }
+            : {}),
+        },
+        files,
+      );
+      clearUploadDraft();
+      toast({
+        message: 'No internet — saved encrypted on this device! Will upload automatically when online.',
+        tone: 'info',
+        durationMs: 5000,
+      });
+      navigate('/', { replace: true });
+    };
+
     try {
+      // Offline-first: never fail a new report photo taken in a hospital basement
+      if (!isEdit && isOffline && user?.id) {
+        await queueForOfflineSync();
+        return;
+      }
+
       const docId = editDocId || generateUuid();
       setUploadProgress(`Uploading ${files.length} ${files.length === 1 ? 'file' : 'files'}…`);
       const { docFiles, newlyUploadedPaths } = await uploadStagedFiles(
@@ -929,6 +986,14 @@ export function UploadPage() {
       toast({ message: isEdit ? 'Changes saved.' : 'Saved to VaultMed!', tone: 'success' });
       navigate(`/documents/${docId}`, { replace: true });
     } catch (err) {
+      if (!isEdit && isNetworkUploadFailure(err) && user?.id) {
+        try {
+          await queueForOfflineSync();
+          return;
+        } catch (queueErr) {
+          console.error('Offline queue failed:', queueErr);
+        }
+      }
       console.error('Upload save failed:', err);
       showSubmitError(toFriendlyErrorMessage(err, 'Could not save this report.'));
       setSaving(false);

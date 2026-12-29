@@ -8,6 +8,7 @@ import {
   isEncryptedPayload,
   isWebCryptoAvailable,
 } from './offlineCrypto';
+import { clearOfflineUploadQueue } from './offlineUploadQueue';
 import { getSignedFileUrl } from './storage';
 import type { DocFile, DocumentRecord, MedicineRecord, Member, SearchDocumentRow } from './types';
 
@@ -253,6 +254,7 @@ export async function clearOfflineCache(userId?: string | null): Promise<void> {
     await Promise.allSettled([
       del(snapshotKey(id)),
       del(pinnedIndexKey(id)),
+      clearOfflineUploadQueue(id),
       deleteUserCryptoKey(id),
     ]);
     if (typeof caches !== 'undefined') {

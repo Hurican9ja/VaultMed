@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
+import { OfflineQueueBanner } from './OfflineQueueBanner';
 import { checkServerAiStatus } from '../lib/aiSettings';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import {
@@ -40,6 +41,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const {
     isOffline,
     members,
+    recentDocs,
     spaces,
     spacesSupported,
     activeSpaceId,
@@ -53,6 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [textSize, setTextSizeState] = useState<TextSizeMode>(() => getSavedTextSize());
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
+  const showContextualInstall = Boolean(installEvent && !installDismissed && recentDocs.length > 0);
 
   useEffect(() => {
     const syncTheme = () => setThemeState(getSavedTheme());
@@ -224,7 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        {installEvent && !installDismissed && (
+        {showContextualInstall && (
           <div className="mx-3 mb-2 rounded-xl border border-teal-200 bg-teal-50 p-3 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <span className="text-xs font-semibold text-teal-900">Install VaultMed</span>
@@ -328,7 +331,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="font-bold text-sm text-slate-900">VaultMed</span>
           </Link>
           <div className="flex items-center gap-1.5">
-            {installEvent && !installDismissed && (
+            {showContextualInstall && (
               <button
                 type="button"
                 onClick={() => void handleInstall()}
@@ -382,6 +385,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>Offline — showing encrypted records saved on this device.</span>
           </div>
         )}
+
+        {/* Encrypted Offline Upload Queue Banner */}
+        <OfflineQueueBanner />
 
         {/* Mobile Space Switcher (only shown when user has multiple spaces) */}
         {showSpaceSwitcher && spaces.length > 1 && (
