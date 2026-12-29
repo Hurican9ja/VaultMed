@@ -43,6 +43,9 @@ const ProfilesDirectoryPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
+const FilesExplorerPage = lazy(() =>
+  import('./pages/FilesExplorerPage').then((m) => ({ default: m.FilesExplorerPage })),
+);
 
 function RouteFallback() {
   return (
@@ -76,6 +79,7 @@ export function App() {
                           <Route path="/members/:id/visit" element={<VisitModePage />} />
                           <Route path="/profiles" element={<ProfilesDirectoryPage />} />
                           <Route path="/profiles/:userId" element={<ProfilePage />} />
+                          <Route path="/files" element={<FilesExplorerPage />} />
                           <Route path="/trash" element={<TrashPage />} />
                           <Route path="/help" element={<HelpPage />} />
                           <Route path="/settings" element={<SettingsPage />} />

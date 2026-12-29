@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   ChevronRight,
   Download,
+  FolderKanban,
   HelpCircle,
   Home,
   Moon,
@@ -45,6 +46,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const location = useLocation();
+  const isWideRoute = location.pathname.startsWith('/files');
   const {
     isOffline,
     members,
@@ -135,18 +138,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const otherSidebarMembers = members.filter((m) => !homePins.memberIds.includes(m.id));
 
   const desktopNavItems = [
-    { to: '/', label: 'Home', icon: Home, end: true, badge: 0 },
-    { to: '/medicines', label: 'Medicines', icon: Pill, end: false, badge: 0 },
-    { to: '/members', label: 'Family', icon: Users, end: false, badge: 0 },
-    { to: '/profiles', label: 'Accounts', icon: UserCircle2, end: false, badge: 0 },
+    { to: '/', label: 'Home', icon: Home, end: true, badge: 0, pill: '' },
+    { to: '/files', label: 'Files', icon: FolderKanban, end: false, badge: 0, pill: 'Beta' },
+    { to: '/medicines', label: 'Medicines', icon: Pill, end: false, badge: 0, pill: '' },
+    { to: '/members', label: 'Family', icon: Users, end: false, badge: 0, pill: '' },
+    { to: '/profiles', label: 'Accounts', icon: UserCircle2, end: false, badge: 0, pill: '' },
     {
       to: '/trash',
       label: 'Recently Deleted',
       icon: Trash2,
       end: false,
       badge: trashSupported ? trashCount : 0,
+      pill: '',
     },
-    { to: '/help', label: 'Help & Guide', icon: HelpCircle, end: false, badge: 0 },
+    { to: '/help', label: 'Help & Guide', icon: HelpCircle, end: false, badge: 0, pill: '' },
   ];
 
   return (
@@ -180,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
 
           <nav className="space-y-1" aria-label="Main navigation">
-            {desktopNavItems.map(({ to, label, icon: Icon, end, badge }) => (
+            {desktopNavItems.map(({ to, label, icon: Icon, end, badge, pill }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -197,11 +202,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{label}</span>
                 </span>
-                {badge > 0 && (
+                {pill ? (
+                  <span className="px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
+                    {pill}
+                  </span>
+                ) : badge > 0 ? (
                   <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
                     {badge}
                   </span>
-                )}
+                ) : null}
               </NavLink>
             ))}
           </nav>
@@ -468,6 +477,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </Link>
                 )}
                 <Link
+                  to="/files"
+                  onClick={() => setAccountSheetOpen(false)}
+                  className="min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800"
+                >
+                  <span className="flex items-center gap-3">
+                    <FolderKanban className="w-5 h-5 text-teal-700" aria-hidden="true" />
+                    Files Explorer
+                    <span className="px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
+                      Beta
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                </Link>
+                <Link
                   to="/profiles"
                   onClick={() => setAccountSheetOpen(false)}
                   className="min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800"
@@ -556,7 +579,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Friendly one-time display name prompt for accounts without a name */}
         <ProfileNamePrompt />
 
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 sm:py-6">{children}</div>
+        <div
+          className={`${
+            isWideRoute ? 'max-w-[1440px]' : 'max-w-4xl'
+          } mx-auto px-4 sm:px-6 py-4 sm:py-6`}
+        >
+          {children}
+        </div>
       </main>
 
       {/* Mobile Bottom Nav with Elevated Center Add Report Button */}

@@ -10,6 +10,14 @@ import {
 import { isEncryptedPayload, isValidPinFormat } from './offlineCrypto';
 import { isNetworkUploadFailure } from './offlineUploadQueue';
 import { getMedicalTermExplanation } from './medicalGlossary';
+import {
+  canMoveFolderTo,
+  createFolderInState,
+  deleteFolderInState,
+  getFolderBreadcrumbs,
+  moveDocsInState,
+  renameDocInState,
+} from './explorerPreview';
 import { getMemberAvatarTone, getMemberInitials } from './memberColors';
 import { isDocPinnedOnHome, isMemberPinnedOnHome, sanitizeHomePins } from './pins';
 import { getProfileDisplayName, matchesProfileSearch } from './profiles';
@@ -845,5 +853,34 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
     expect(isDocPinnedOnHome(pins, 'd2')).toBe(true);
     expect(isDocPinnedOnHome(pins, 'd9')).toBe(false);
     expect(sanitizeHomePins(null)).toEqual({ memberIds: [], docIds: [] });
+  });
+
+  it('manages File Explorer preview folders safely with cycle protection', () => {
+    const base = { version: 1 as const, folders: [], docFolderMap: {}, docTitles: {} };
+    const r1 = createFolderInState(base, { name: 'Papa', parentId: null, color: 'blue' });
+    const r2 = createFolderInState(r1.state, {
+      name: 'Lab Tests',
+      parentId: r1.folder.id,
+      color: 'emerald',
+    });
+    const r3 = createFolderInState(r2.state, { name: 'Bills', parentId: null, color: 'amber' });
+
+    expect(getFolderBreadcrumbs(r3.state.folders, r2.folder.id).map((f) => f.name)).toEqual([
+      'Papa',
+      'Lab Tests',
+    ]);
+    // Cycle protection: cannot move parent into itself or its child
+    expect(canMoveFolderTo(r3.state.folders, r1.folder.id, r1.folder.id)).toBe(false);
+    expect(canMoveFolderTo(r3.state.folders, r1.folder.id, r2.folder.id)).toBe(false);
+    expect(canMoveFolderTo(r3.state.folders, r2.folder.id, r3.folder.id)).toBe(true);
+
+    // Move doc, rename doc, delete parent folder safely promotes child & doc
+    let s = moveDocsInState(r3.state, ['doc-1'], r2.folder.id);
+    s = renameDocInState(s, 'doc-1', 'Annual Blood Panel');
+    expect(s.docFolderMap['doc-1']).toBe(r2.folder.id);
+    expect(s.docTitles['doc-1']).toBe('Annual Blood Panel');
+
+    s = deleteFolderInState(s, r2.folder.id);
+    expect(s.docFolderMap['doc-1']).toBe(r1.folder.id);
   });
 });
