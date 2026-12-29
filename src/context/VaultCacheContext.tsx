@@ -143,27 +143,11 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
 
   const activeSpaceId = activeSpace?.id ?? null;
 
-  // Scope visible members, medicines, and recent docs strictly to active space when enabled
-  const members = useMemo(() => {
-    if (!spacesSupported || !activeSpace) return allMembers;
-    return allMembers.filter((m) =>
-      activeSpace.is_default ? !m.space_id || m.space_id === activeSpace.id : m.space_id === activeSpace.id,
-    );
-  }, [allMembers, spacesSupported, activeSpace]);
-
-  const medicines = useMemo(() => {
-    if (!spacesSupported || !activeSpace) return allMedicines;
-    return allMedicines.filter((m) =>
-      activeSpace.is_default ? !m.space_id || m.space_id === activeSpace.id : m.space_id === activeSpace.id,
-    );
-  }, [allMedicines, spacesSupported, activeSpace]);
-
-  const recentDocs = useMemo(() => {
-    if (!spacesSupported || !activeSpace) return allRecentDocs;
-    return allRecentDocs.filter((d) =>
-      activeSpace.is_default ? !d.space_id || d.space_id === activeSpace.id : d.space_id === activeSpace.id,
-    );
-  }, [allRecentDocs, spacesSupported, activeSpace]);
+  // Unified timeline: Postgres RLS already returns every Public doc, every Space doc
+  // the user belongs to, and all of the user's own Private/Space/Public docs.
+  const members = allMembers;
+  const medicines = allMedicines;
+  const recentDocs = allRecentDocs;
 
   const persistSnapshot = useCallback(
     (m: Member[], med: MedicineRecord[], docs: SearchDocumentRow[]) => {

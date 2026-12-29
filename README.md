@@ -8,7 +8,7 @@ A self-hosted, free-tier ($0/month) Progressive Web App (PWA) for organizing, se
 
 ## Key Features
 
-- **Private Access Control & Family Spaces:** Sign in with Google OAuth or Email OTP. Access is restricted by a Postgres allowlist with an in-app admin panel (`Settings → Spaces & Family → Members`). Admins can grant specific accounts permission (**Own space: ON/OFF**) to create private spaces and share individual reports with everyone in a space, only themselves, or selected family accounts.
+- **Private Access Control & 3-Mode Privacy Spaces:** Sign in with Google OAuth or Email OTP. Access is restricted by a Postgres allowlist with an in-app admin panel (`Settings → Spaces & Family → Members`). Everyone shares one unified Vault timeline with 3 clear upload modes: **Public** (default, visible to all VaultMed members), **Space** (unlocked by admin **Own space: ON**, visible only to chosen Space members), and **Private** (visible only to the uploader). Users can switch modes with an optional retroactive move for existing reports and flip individual or bulk reports between **Public**, **Space**, and **Private** right from their **Profile** page.
 - **Self-Service Access Requests & Push Alerts:** Uninvited family members can sign in with Google and submit a 1-tap access request without typing an email address. Admins approve or decline requests inside the app; optional free **Web Push (VAPID)** alerts notify admins instantly when someone requests access, and the waiting screen unlocks automatically upon approval.
 - **Server-Proxied AI Auto-Fill (`gemini-3.5-flash-lite`):** Optional built-in Google Gemini integration via a private serverless endpoint (`/api/ai-extract`) keeps the API key off client browsers and includes a daily free-tier quota tracker in Settings. **Type Myself** (manual) mode remains available anytime.
 - **Document & Batch Upload with Draft Recovery:** Save a multi-page visit as a single record (**One Report**) or upload up to 15 independent files (**Many Files**). Supports camera capture, drag-and-drop, clipboard paste (`Ctrl+V` / `Cmd+V`), automatic WebP/JPEG compression, 90° rotation, 3-step progress tracking, metadata draft auto-save, and Android Web Share Target.
@@ -64,7 +64,7 @@ npm install
 
 ### 2. Configure Supabase
 1. Create a free project at [supabase.com](https://supabase.com) in a region near the users.
-2. Open **SQL Editor** and run all ten migrations in strict order:
+2. Open **SQL Editor** and run all eleven migrations in strict order:
    1. `supabase/migrations/0001_phase1_init.sql`
    2. `supabase/migrations/0002_phase2_medicines.sql`
    3. `supabase/migrations/0003_phase3_enrichment.sql`
@@ -75,6 +75,7 @@ npm install
    8. `supabase/migrations/0008_account_display_names.sql`
    9. `supabase/migrations/0009_fix_spaces_rls_and_rpc.sql`
    10. `supabase/migrations/0010_account_profiles.sql`
+   11. `supabase/migrations/0011_three_mode_spaces.sql`
 3. Promote the initial administrator account (lowercase email):
    ```sql
    insert into public.allowed_emails (email, label, role)

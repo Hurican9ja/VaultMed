@@ -1,5 +1,144 @@
 import { supabase } from './supabase';
-import type { FamilyDirectoryEntry, SpaceMemberRecord, SpaceRecord } from './types';
+import type { DocVisibility, FamilyDirectoryEntry, SpaceMemberRecord, SpaceRecord } from './types';
+
+export function isMissingThreeModeError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as { code?: unknown; message?: unknown };
+  const code = String(rec.code ?? '');
+  const msg = String(rec.message ?? '').toLowerCase();
+  if (code === '42501' || msg.includes('row-level security') || msg.includes('permission denied')) {
+    return false;
+  }
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('set_my_upload_mode') ||
+    msg.includes('set_documents_visibility') ||
+    msg.includes('default_visibility') ||
+    msg.includes('personal_space_id')
+  );
+}
+
+export function formatVisibilityLabel(
+  visibility: DocVisibility | undefined | null,
+  spaceMemberCount?: number,
+): string {
+  if (visibility === 'private') return 'Private';
+  if (visibility === 'space') {
+    return spaceMemberCount !== undefined && spaceMemberCount > 0
+      ? `Space (${spaceMemberCount})`
+      : 'Space';
+  }
+  return 'Public';
+}
+
+export function inferDocVisibility(doc: {
+  visibility?: DocVisibility | null;
+  shared_with_emails?: string[] | null;
+}): DocVisibility {
+  if (doc.visibility === 'public' || doc.visibility === 'space' || doc.visibility === 'private') {
+    return doc.visibility;
+  }
+  if (Array.isArray(doc.shared_with_emails)) {
+    return doc.shared_with_emails.length === 0 ? 'private' : 'space';
+  }
+  return 'public';
+}
+
+export interface MyUploadModeState {
+  mode: DocVisibility;
+  personalSpaceId: string | null;
+  spaceMembers: string[];
+  uploadCount: number;
+  supported: boolean;
+}
+
+export async function fetchMyUploadModeState(userId: string): Promise<MyUploadModeState> {
+  const [profileRes, countRes] = await Promise.all([
+    supabase
+      .from('account_profiles')
+      .select('default_visibility, personal_space_id')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    supabase
+      .from('documents')
+      .select('id', { count: 'exact', head: true })
+      .eq('created_by', userId)
+      .is('deleted_at', null),
+  ]);
+
+  if (profileRes.error && isMissingThreeModeError(profileRes.error)) {
+    return {
+      mode: 'public',
+      personalSpaceId: null,
+      spaceMembers: [],
+      uploadCount: countRes.count ?? 0,
+      supported: false,
+    };
+  }
+
+  const row = profileRes.data as {
+    default_visibility?: DocVisibility | null;
+    personal_space_id?: string | null;
+  } | null;
+  const personalSpaceId = row?.personal_space_id ?? null;
+
+  let spaceMembers: string[] = [];
+  if (personalSpaceId) {
+    const membersRes = await supabase
+      .from('space_members')
+      .select('email')
+      .eq('space_id', personalSpaceId);
+    if (!membersRes.error && membersRes.data) {
+      spaceMembers = membersRes.data.map((m) => String((m as { email: string }).email).toLowerCase());
+    }
+  }
+
+  return {
+    mode: (row?.default_visibility as DocVisibility) || 'public',
+    personalSpaceId,
+    spaceMembers,
+    uploadCount: countRes.count ?? 0,
+    supported: true,
+  };
+}
+
+export async function setMyUploadMode(params: {
+  mode: DocVisibility;
+  spaceMembers: string[];
+  applyExisting: boolean;
+}): Promise<{
+  mode: DocVisibility;
+  personal_space_id: string | null;
+  member_count: number;
+  updated_docs: number;
+}> {
+  const { data, error } = await supabase.rpc('set_my_upload_mode', {
+    p_mode: params.mode,
+    p_space_members: params.spaceMembers.map((e) => e.trim().toLowerCase()).filter(Boolean),
+    p_apply_existing: params.applyExisting,
+  });
+  if (error) throw error;
+  return data as {
+    mode: DocVisibility;
+    personal_space_id: string | null;
+    member_count: number;
+    updated_docs: number;
+  };
+}
+
+export async function setDocumentsVisibility(
+  docIds: string[],
+  visibility: DocVisibility,
+): Promise<number> {
+  if (docIds.length === 0) return 0;
+  const { data, error } = await supabase.rpc('set_documents_visibility', {
+    p_doc_ids: docIds,
+    p_visibility: visibility,
+  });
+  if (error) throw error;
+  return Number(data ?? 0);
+}
 
 export function isMissingSpacesError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;

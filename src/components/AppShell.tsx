@@ -4,7 +4,6 @@ import {
   Download,
   HelpCircle,
   Home,
-  Lock,
   Moon,
   Pill,
   Plus,
@@ -39,20 +38,15 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, canCreateSpace } = useAuth();
+  const { user } = useAuth();
   const {
     isOffline,
     members,
     recentDocs,
-    spaces,
-    spacesSupported,
-    activeSpaceId,
-    setActiveSpaceId,
     trashCount,
     trashSupported,
     pendingRequestCount,
   } = useVaultCache();
-  const showSpaceSwitcher = spacesSupported && (spaces.length > 1 || (canCreateSpace && spaces.length > 0));
   const [theme, setThemeState] = useState<ThemeMode>(() => getSavedTheme());
   const [textSize, setTextSizeState] = useState<TextSizeMode>(() => getSavedTextSize());
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -150,36 +144,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
             <span>Add Report</span>
           </Link>
-
-          {showSpaceSwitcher && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Space
-                </span>
-                {canCreateSpace && (
-                  <Link
-                    to="/settings?section=family"
-                    className="text-[10px] font-semibold text-teal-700 hover:underline"
-                  >
-                    Manage
-                  </Link>
-                )}
-              </div>
-              <select
-                aria-label="Switch space"
-                value={activeSpaceId ?? ''}
-                onChange={(e) => setActiveSpaceId(e.target.value)}
-                className="w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
-              >
-                {spaces.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.is_default ? s.name : `${s.name} (Private)`}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <nav className="space-y-1" aria-label="Main navigation">
             {desktopNavItems.map(({ to, label, icon: Icon, end, badge }) => (
@@ -434,30 +398,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Friendly one-time display name prompt for accounts without a name */}
         <ProfileNamePrompt />
-
-        {/* Mobile Space Switcher (only shown when user has multiple spaces) */}
-        {showSpaceSwitcher && spaces.length > 1 && (
-          <div className="md:hidden print:hidden px-4 pt-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
-            {spaces.map((s) => {
-              const active = s.id === activeSpaceId;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveSpaceId(s.id)}
-                  className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-teal-700 text-white border-teal-700'
-                      : 'bg-white text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {!s.is_default && <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                  <span>{s.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
 
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 sm:py-6">{children}</div>
       </main>

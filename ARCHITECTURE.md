@@ -17,13 +17,13 @@ Technical overview of the VaultMed client application, database schema, security
 | Table | Purpose |
 |---|---|
 | `public.allowed_emails` | Allowlist of emails permitted to access the vault, with `role` (`'admin' \| 'member'`) and `can_create_space` boolean. |
-| `public.account_profiles` | Self-editable personal profile data (`display_name`, `bio`, `avatar_path`, `avatar_url`, `show_uploads_on_profile` defaulting `true`), isolated from admin-only `allowed_emails`. |
+| `public.account_profiles` | Self-editable personal profile data (`display_name`, `bio`, `avatar_path`, `avatar_url`, `show_uploads_on_profile` defaulting `true`, `default_visibility`, `personal_space_id`), isolated from admin-only `allowed_emails`. |
 | `public.access_requests` | Verified sign-ins awaiting admin approval (`'pending' \| 'approved' \| 'declined'`), keyed by lowercase email. |
 | `public.admin_push_subscriptions` | Admin Web Push (VAPID) endpoint subscriptions for instant access-request alerts. |
 | `public.spaces` | Default `Family Vault` space plus user-owned private spaces (`owner_id`, `owner_email`, `is_default`). |
 | `public.space_members` | Per-space membership (`viewer` / `editor`) controlling who can view or upload inside a private space. |
 | `public.members` | Family member profiles with `aliases[]`, `conditions[]`, `notes`, and `space_id`. Updates automatically refresh linked `documents.search_text`. |
-| `public.documents` | Medical records with type, date, doctor, clinic, location, tags, optional `lab_values`, `follow_up_date`, `ai_summary`, `file_hashes`, `files[]`, `space_id`, `shared_with_emails`, generated `search_tsv`, and soft-delete `deleted_at`. |
+| `public.documents` | Medical records with type, date, doctor, clinic, location, tags, optional `lab_values`, `follow_up_date`, `ai_summary`, `file_hashes`, `files[]`, `space_id`, `visibility` (`'public' \| 'space' \| 'private'`), `shared_with_emails`, generated `search_tsv`, and soft-delete `deleted_at`. |
 | `public.medicines` | Active and stopped medicines with `brand_name`, `generic_salt`, `strength`, `form`, manual `timing[]`, `food_note`, `strip_photo_path`, optional `source_doc_id`, `space_id`, and soft-delete `deleted_at`. |
 
 ### RPCs
@@ -34,7 +34,9 @@ Technical overview of the VaultMed client application, database schema, security
 - `public.create_private_space(p_name, p_shared_emails)` (`SECURITY DEFINER`) — Atomically creates a private space and shares it with selected accounts in one transaction.
 - `public.update_my_display_name(p_name)` (`SECURITY DEFINER`) — Lets any allowed account update only its own display name in `allowed_emails.label` and `account_profiles`.
 - `public.list_account_profiles()` (`SECURITY DEFINER`) — Joins `allowed_emails`, `auth.users`, and `account_profiles` for the searchable Accounts directory.
-- `public.list_profile_documents(p_target_user_id)` (`SECURITY DEFINER`) — Returns a user's uploaded documents strictly enforcing `can_access_document(...)`, `deleted_at is null`, and `show_uploads_on_profile`.
+- `public.list_profile_documents(p_target_user_id)` (`SECURITY DEFINER`) — Returns a user's uploaded documents strictly enforcing `can_access_document_v2(...)`, `deleted_at is null`, and `show_uploads_on_profile`.
+- `public.set_my_upload_mode(p_mode, p_space_members, p_apply_existing)` (`SECURITY DEFINER`) — Atomically updates the caller's default upload mode (`public` / `space` / `private`), creates or reuses their single personal space and syncs `space_members`, and optionally updates all existing caller-owned non-trashed documents.
+- `public.set_documents_visibility(p_doc_ids, p_visibility)` (`SECURITY DEFINER`) — Single or bulk visibility override (`public` / `space` / `private`) strictly scoped to caller-owned documents.
 
 ---
 
@@ -47,7 +49,7 @@ Technical overview of the VaultMed client application, database schema, security
   - `private.is_allowed_user()` — Non-anonymous, email-confirmed user present in `public.allowed_emails`.
   - `private.is_admin_user()` — Same checks plus `role = 'admin'`.
   - `private.is_verified_authenticated_user()` — Non-anonymous, email-confirmed user (used solely for `access_requests` self-submission).
-  - `private.can_create_space()`, `private.is_space_owner(...)`, `private.can_access_space(...)`, `private.can_edit_space(...)`, `private.can_access_document(...)`, `private.can_access_storage_object(...)` — Enforce private space membership and per-document `shared_with_emails` visibility across both Postgres rows and Storage objects.
+  - `private.can_create_space()`, `private.is_space_owner(...)`, `private.can_access_space(...)`, `private.can_edit_space(...)`, `private.can_access_document(...)`, `private.can_access_document_v2(...)`, `private.can_access_storage_object(...)` — Enforce 3-mode document visibility (`public` / `space` / `private`) and personal space membership across both Postgres rows and Storage objects (`medical-docs`, plus owner-scoped `avatars/`).
 - Trigger `trg_allowed_emails_keep_admin` prevents deleting or demoting the final admin row.
 - Private Storage bucket `medical-docs` limits files to 15 MB and canonical MIME types (`application/pdf`, `image/webp`, `image/jpeg`, `image/png`).
 

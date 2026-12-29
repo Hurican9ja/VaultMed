@@ -24,8 +24,9 @@ Open **SQL Editor** in the Supabase dashboard and execute each file in order:
 8. [`supabase/migrations/0008_account_display_names.sql`](supabase/migrations/0008_account_display_names.sql) — Adds `public.update_my_display_name()` so every family member can save their own full name for sharing pickers and the Members list.
 9. [`supabase/migrations/0009_fix_spaces_rls_and_rpc.sql`](supabase/migrations/0009_fix_spaces_rls_and_rpc.sql) — Reads authoritative email from `auth.users` inside `private.current_user_email()` and adds atomic `public.create_private_space()` RPC.
 10. [`supabase/migrations/0010_account_profiles.sql`](supabase/migrations/0010_account_profiles.sql) — Adds `public.account_profiles` (display name, bio, avatar, `show_uploads_on_profile` defaulting `true`), owner-scoped avatar Storage policies, `list_account_profiles()`, and RLS-enforced `list_profile_documents()`.
+11. [`supabase/migrations/0011_three_mode_spaces.sql`](supabase/migrations/0011_three_mode_spaces.sql) — Simplifies Family Spaces into 3 upload modes (`public` / `space` / `private`) with `documents.visibility`, `account_profiles.default_visibility`, `personal_space_id`, `private.can_access_document_v2()`, and atomic `set_my_upload_mode()` and `set_documents_visibility()` RPCs.
 
-After running `0007_private_spaces.sql`, existing records remain inside the default **Family Vault** space. From **Settings → Spaces & Family → Members**, admins can toggle **Can create space** for specific accounts.
+After running `0011_three_mode_spaces.sql`, all users share a single unified Vault timeline with zero space switching. From **Settings → Spaces & Family → Members**, admins can toggle **Own space: ON/OFF** for accounts allowed to use **Space** mode; any user can pick **Public** (default) or **Private** (only me). Individual or bulk document visibility overrides live directly on each user's **Profile** page.
 
 Insert the initial admin account using a lowercase email address:
 

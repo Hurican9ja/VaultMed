@@ -7,20 +7,23 @@ import {
   Check,
   ExternalLink,
   FileText,
+  Globe,
   Lock,
   MapPin,
   Pill,
   Share2,
   Stethoscope,
   User,
+  Users,
   WifiOff,
 } from 'lucide-react';
 import { useToast } from './ToastProvider';
 import { DOC_TYPE_SHORT } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { formatDocDate } from '../lib/search';
+import { inferDocVisibility } from '../lib/spaces';
 import { getSignedFileUrl } from '../lib/storage';
-import type { DocType, SearchDocumentRow } from '../lib/types';
+import type { DocType, DocVisibility, SearchDocumentRow } from '../lib/types';
 
 const TYPE_ACCENT_BAR: Record<DocType, string> = {
   lab: 'border-l-blue-500',
@@ -40,6 +43,7 @@ export function DocumentCard({
   selected = false,
   onToggleSelect,
   onShare,
+  onChangeVisibility,
 }: {
   doc: SearchDocumentRow;
   highlightLatest?: boolean;
@@ -48,9 +52,11 @@ export function DocumentCard({
   selected?: boolean;
   onToggleSelect?: (docId: string) => void;
   onShare?: (doc: SearchDocumentRow) => void;
+  onChangeVisibility?: (doc: SearchDocumentRow, next: DocVisibility) => void;
 }) {
   const toast = useToast();
   const [opening, setOpening] = useState(false);
+  const visibility = inferDocVisibility(doc);
 
   const firstFile = doc.files?.[0];
   const fileCount = doc.files?.length ?? 0;
@@ -154,12 +160,22 @@ export function DocumentCard({
                 {fileCount} {fileCount === 1 ? 'file' : 'files'}
               </span>
             )}
-            {doc.shared_with_emails !== null && doc.shared_with_emails !== undefined && (
-              <span className="inline-flex items-center gap-1 text-teal-700 font-medium">
+            {visibility === 'private' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-medium">
                 <Lock className="w-3 h-3" aria-hidden="true" />
-                {doc.shared_with_emails.length === 0
-                  ? 'Private'
-                  : `Shared (${doc.shared_with_emails.length})`}
+                Private
+              </span>
+            )}
+            {visibility === 'space' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-medium">
+                <Users className="w-3 h-3" aria-hidden="true" />
+                Space
+              </span>
+            )}
+            {onChangeVisibility && visibility === 'public' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium">
+                <Globe className="w-3 h-3" aria-hidden="true" />
+                Public
               </span>
             )}
             {isOfflineSaved && (
@@ -280,7 +296,19 @@ export function DocumentCard({
             <span>Open Report</span>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onChangeVisibility && (
+              <select
+                aria-label="Change who can see this report"
+                value={visibility}
+                onChange={(e) => onChangeVisibility(doc, e.target.value as DocVisibility)}
+                className="min-h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium cursor-pointer"
+              >
+                <option value="public">Public</option>
+                <option value="space">Space</option>
+                <option value="private">Private</option>
+              </select>
+            )}
             {firstFile && (
               <button
                 type="button"

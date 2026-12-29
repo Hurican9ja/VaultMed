@@ -7,6 +7,7 @@ import {
   Calendar,
   CalendarPlus,
   Download,
+  Globe,
   Loader2,
   Lock,
   MapPin,
@@ -18,6 +19,7 @@ import {
   Stethoscope,
   Trash2,
   User,
+  Users,
 } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { DocumentViewer } from '../components/DocumentViewer';
@@ -36,6 +38,7 @@ import {
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { formatDocDate } from '../lib/search';
 import { downloadFilesToDevice } from '../lib/share';
+import { inferDocVisibility } from '../lib/spaces';
 import { removeStorageFiles } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { restoreDocument, softDeleteDocument } from '../lib/trash';
@@ -52,7 +55,6 @@ export function DocumentDetailPage() {
   const {
     members,
     recentDocs,
-    activeSpace,
     trashSupported,
     invalidateDocuments,
     refreshPinnedIds,
@@ -270,23 +272,35 @@ export function DocumentDetailPage() {
                 <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                 {formatDocDate(doc.doc_date)}
               </span>
-              {doc.shared_with_emails !== null && doc.shared_with_emails !== undefined ? (
-                <Link
-                  to={`/documents/${doc.id}/edit`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold hover:bg-teal-100"
-                  title="Change who can see this report"
-                >
-                  <Lock className="w-3 h-3" aria-hidden="true" />
-                  {doc.shared_with_emails.length === 0
-                    ? 'Only me'
-                    : `Shared with ${doc.shared_with_emails.length}`}
-                </Link>
-              ) : activeSpace ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                  {!activeSpace.is_default && <Lock className="w-3 h-3" aria-hidden="true" />}
-                  {activeSpace.name}
-                </span>
-              ) : null}
+              {(() => {
+                const vis = inferDocVisibility(doc);
+                const isOwner = Boolean(user?.id && doc.created_by === user.id);
+                const label = vis === 'private' ? 'Private' : vis === 'space' ? 'Space' : 'Public';
+                const Icon = vis === 'private' ? Lock : vis === 'space' ? Users : Globe;
+                const cls =
+                  vis === 'private'
+                    ? 'bg-slate-100 border-slate-200 text-slate-700'
+                    : vis === 'space'
+                      ? 'bg-teal-50 border-teal-200 text-teal-800'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                return isOwner ? (
+                  <Link
+                    to={`/profiles/${user!.id}`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold hover:opacity-85 ${cls}`}
+                    title="Manage visibility from Your Profile"
+                  >
+                    <Icon className="w-3 h-3" aria-hidden="true" />
+                    {label}
+                  </Link>
+                ) : (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${cls}`}
+                  >
+                    <Icon className="w-3 h-3" aria-hidden="true" />
+                    {label}
+                  </span>
+                );
+              })()}
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
               {doc.clinic_name || doc.doctor_name || DOC_TYPE_LABEL[doc.doc_type]}

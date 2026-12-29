@@ -10,7 +10,7 @@ import {
 import { sanitizeFilename } from './search';
 import { generateUuid, inferCanonicalMimeType, removeStorageFiles } from './storage';
 import { supabase } from './supabase';
-import type { DocFile, DocType, LabValue, MedicineTag, Readability } from './types';
+import type { DocFile, DocType, DocVisibility, LabValue, MedicineTag, Readability } from './types';
 
 const QUEUE_INDEX_PREFIX = 'vaultmed-upload-queue-v1:';
 const QUEUE_BLOB_PREFIX = 'vaultmed-upload-queue-blob-v1:';
@@ -46,6 +46,7 @@ export interface QueuedUploadRecord {
   file_hashes: string[];
   space_id?: string | null;
   shared_with_emails?: string[] | null;
+  visibility?: DocVisibility;
   files: QueuedUploadFileMeta[];
 }
 
@@ -176,7 +177,8 @@ function isMissingColumnError(err: unknown): boolean {
     msg.includes('ai_summary') ||
     msg.includes('file_hashes') ||
     msg.includes('space_id') ||
-    msg.includes('shared_with_emails')
+    msg.includes('shared_with_emails') ||
+    msg.includes('visibility')
   );
 }
 
@@ -253,6 +255,7 @@ export async function flushOfflineUploadQueue(
         ...(item.shared_with_emails !== undefined
           ? { shared_with_emails: item.shared_with_emails }
           : {}),
+        ...(item.visibility !== undefined ? { visibility: item.visibility } : {}),
       };
 
       let dbRes = await supabase.from('documents').insert(enrichedPayload);

@@ -7,6 +7,8 @@ export type DocType =
   | 'photo'
   | 'other';
 
+export type DocVisibility = 'public' | 'space' | 'private';
+
 export type Readability = 'full' | 'partial_handwriting' | 'metadata_only';
 
 export type MedicineTagSource = 'printed' | 'handwritten';
@@ -70,7 +72,8 @@ export interface DocumentRecord {
   file_hashes?: string[];
   /* Phase 4 soft-delete trash */
   deleted_at?: string | null;
-  /* Phase 8 private spaces & per-document sharing */
+  /* Phase 8/11 private spaces & 3-mode visibility */
+  visibility?: DocVisibility;
   space_id?: string | null;
   shared_with_emails?: string[] | null;
   created_by?: string | null;

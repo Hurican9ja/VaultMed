@@ -6,7 +6,6 @@ import {
   Download,
   FileText,
   Loader2,
-  Lock,
   Pill,
   PlusCircle,
   Search,
@@ -66,10 +65,6 @@ export function VaultHomePage() {
     medicines: cachedMedicines,
     recentDocs,
     pinnedDocIds,
-    spaces,
-    activeSpaceId,
-    activeSpace,
-    spacesSupported,
     isOffline,
     docsVersion,
     pendingRequestCount,
@@ -154,24 +149,8 @@ export function VaultHomePage() {
     )
       .then((res) => {
         if (cancelled) return;
-        const scopedDocs =
-          spacesSupported && activeSpace
-            ? res.documents.filter(
-                (d) =>
-                  d.space_id === activeSpace.id ||
-                  (activeSpace.is_default && !d.space_id),
-              )
-            : res.documents;
-        const scopedMeds =
-          spacesSupported && activeSpace
-            ? res.medicines.filter(
-                (m) =>
-                  m.space_id === activeSpace.id ||
-                  (activeSpace.is_default && !m.space_id),
-              )
-            : res.medicines;
-        setResults(scopedDocs);
-        setMatchedMeds(scopedMeds);
+        setResults(res.documents);
+        setMatchedMeds(res.medicines);
         setParsedQuery(res.parsed);
         setUsedOffline(res.usedOfflineFallback);
       })
@@ -201,9 +180,6 @@ export function VaultHomePage() {
     isOffline,
     docsVersion,
     recentDocs,
-    activeSpaceId,
-    activeSpace,
-    spacesSupported,
   ]);
 
   const visibleResults = useMemo(() => {
@@ -310,15 +286,7 @@ export function VaultHomePage() {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family Health Records</h1>
-            {spacesSupported && spaces.length > 1 && activeSpace && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold">
-                {!activeSpace.is_default && <Lock className="w-3 h-3" aria-hidden="true" />}
-                {activeSpace.name}
-              </span>
-            )}
-          </div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family Health Records</h1>
           <p className="text-xs sm:text-sm text-slate-500">
             Find any report, prescription, or medicine in seconds.
           </p>

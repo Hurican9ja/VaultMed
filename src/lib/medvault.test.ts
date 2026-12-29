@@ -12,7 +12,12 @@ import { isNetworkUploadFailure } from './offlineUploadQueue';
 import { getMedicalTermExplanation } from './medicalGlossary';
 import { getMemberAvatarTone, getMemberInitials } from './memberColors';
 import { getProfileDisplayName, matchesProfileSearch } from './profiles';
-import { isMissingSpacesError } from './spaces';
+import {
+  formatVisibilityLabel,
+  inferDocVisibility,
+  isMissingSpacesError,
+  isMissingThreeModeError,
+} from './spaces';
 import {
   detectDeviceLabel,
   isMissingPushTableError,
@@ -801,5 +806,30 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
     expect(matchesProfileSearch(p, 'mumbai')).toBe(true);
     expect(matchesProfileSearch(p, 'papa@')).toBe(true);
     expect(matchesProfileSearch(p, 'nobody')).toBe(false);
+  });
+
+  it('formats and infers 3-mode visibility and guards RLS errors', () => {
+    expect(formatVisibilityLabel('public')).toBe('Public');
+    expect(formatVisibilityLabel('private')).toBe('Private');
+    expect(formatVisibilityLabel('space')).toBe('Space');
+    expect(formatVisibilityLabel('space', 3)).toBe('Space (3)');
+
+    expect(inferDocVisibility({ visibility: 'private' })).toBe('private');
+    expect(inferDocVisibility({ visibility: 'space', shared_with_emails: null })).toBe('space');
+    expect(inferDocVisibility({ shared_with_emails: [] })).toBe('private');
+    expect(inferDocVisibility({ shared_with_emails: ['a@example.com'] })).toBe('space');
+    expect(inferDocVisibility({ shared_with_emails: null })).toBe('public');
+
+    expect(isMissingThreeModeError({ code: 'PGRST202', message: 'set_my_upload_mode' })).toBe(true);
+    expect(isMissingThreeModeError({ code: '42883' })).toBe(true);
+    expect(isMissingThreeModeError({ message: 'column "default_visibility" does not exist' })).toBe(
+      true,
+    );
+    expect(isMissingThreeModeError({ code: '42501', message: 'permission denied' })).toBe(false);
+    expect(
+      isMissingThreeModeError({
+        message: 'new row violates row-level security policy for table "documents"',
+      }),
+    ).toBe(false);
   });
 });

@@ -4,11 +4,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   FileText,
+  Globe,
   Layers,
   Loader2,
   Lock,
@@ -19,6 +19,7 @@ import {
   Share2,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { FileDropCapture } from '../components/FileDropCapture';
@@ -45,7 +46,11 @@ import {
 import { compressImageIfNeeded, rotateImageFile90 } from '../lib/imageCompress';
 import { matchMemberFromName } from '../lib/memberMatch';
 import { formatDocDate } from '../lib/search';
-import { fetchFamilyDirectory } from '../lib/spaces';
+import {
+  fetchMyUploadModeState,
+  inferDocVisibility,
+  type MyUploadModeState,
+} from '../lib/spaces';
 import { consumeSharedPayload } from '../lib/shareTarget';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { useAppBack } from '../lib/useAppBack';
@@ -62,7 +67,7 @@ import type {
   DocFile,
   DocType,
   DocumentRecord,
-  FamilyDirectoryEntry,
+  DocVisibility,
   LabValue,
   MedicineTag,
   Member,
@@ -111,7 +116,8 @@ function isMissingColumnError(err: unknown): boolean {
     msg.includes('ai_summary') ||
     msg.includes('file_hashes') ||
     msg.includes('space_id') ||
-    msg.includes('shared_with_emails')
+    msg.includes('shared_with_emails') ||
+    msg.includes('visibility')
   );
 }
 
@@ -195,27 +201,38 @@ export function UploadPage() {
   const goBack = useAppBack(isEdit && editDocId ? `/documents/${editDocId}` : '/');
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, canCreateSpace } = useAuth();
   const {
     members: cachedMembers,
     recentDocs,
-    activeSpace,
-    activeSpaceId,
+    spaces,
     spacesSupported,
     isOffline,
     upsertMemberLocal,
     invalidateDocuments,
   } = useVaultCache();
 
-  // Per-document privacy & sharing state (Google Family style)
-  const [shareMode, setShareMode] = useState<'space' | 'private' | 'selected'>('space');
-  const [selectedShareEmails, setSelectedShareEmails] = useState<string[]>([]);
-  const [familyDirectory, setFamilyDirectory] = useState<FamilyDirectoryEntry[]>([]);
+  const defaultSpaceId = spaces.find((s) => s.is_default)?.id ?? null;
+
+  // 3-Mode Privacy & Space state (Public / Space / Private)
+  const [uploadVisibility, setUploadVisibility] = useState<DocVisibility>('public');
+  const [mySpaceState, setMySpaceState] = useState<MyUploadModeState | null>(null);
+  const visibilityTouchedRef = useRef(false);
 
   useEffect(() => {
-    if (!spacesSupported) return;
-    void fetchFamilyDirectory().then(setFamilyDirectory);
-  }, [spacesSupported]);
+    if (!user?.id || !spacesSupported) return;
+    let cancelled = false;
+    void fetchMyUploadModeState(user.id).then((state) => {
+      if (cancelled) return;
+      setMySpaceState(state);
+      if (!isEdit && !visibilityTouchedRef.current) {
+        setUploadVisibility(state.mode);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, spacesSupported, isEdit]);
 
   const [mode, setMode] = useState<'single' | 'batch'>('single');
   const [members, setMembers] = useState<Member[]>(cachedMembers);
@@ -676,16 +693,8 @@ export function UploadPage() {
       setFollowUpDate(doc.follow_up_date ?? '');
       setAiSummary(doc.ai_summary ?? '');
       setFileHashes(doc.file_hashes ?? []);
-      if (doc.shared_with_emails === null || doc.shared_with_emails === undefined) {
-        setShareMode('space');
-        setSelectedShareEmails([]);
-      } else if (doc.shared_with_emails.length === 0) {
-        setShareMode('private');
-        setSelectedShareEmails([]);
-      } else {
-        setShareMode('selected');
-        setSelectedShareEmails(doc.shared_with_emails);
-      }
+      setUploadVisibility(inferDocVisibility(doc));
+      visibilityTouchedRef.current = true;
 
       const existingItems: StagedUploadFile[] = [];
       for (const f of (doc.files ?? []) as DocFile[]) {
@@ -898,13 +907,13 @@ export function UploadPage() {
           file_hashes: fileHashes,
           ...(spacesSupported
             ? {
-                ...(activeSpaceId ? { space_id: activeSpaceId } : {}),
-                shared_with_emails:
-                  shareMode === 'space'
-                    ? null
-                    : shareMode === 'private'
-                      ? []
-                      : selectedShareEmails,
+                visibility: uploadVisibility,
+                ...(uploadVisibility === 'space' && mySpaceState?.personalSpaceId
+                  ? { space_id: mySpaceState.personalSpaceId }
+                  : uploadVisibility === 'public' && defaultSpaceId
+                    ? { space_id: defaultSpaceId }
+                    : {}),
+                shared_with_emails: uploadVisibility === 'private' ? [] : null,
               }
             : {}),
         },
@@ -959,13 +968,13 @@ export function UploadPage() {
         file_hashes: fileHashes,
         ...(spacesSupported
           ? {
-              ...(!isEdit && activeSpaceId ? { space_id: activeSpaceId } : {}),
-              shared_with_emails:
-                shareMode === 'space'
-                  ? null
-                  : shareMode === 'private'
-                    ? []
-                    : selectedShareEmails,
+              visibility: uploadVisibility,
+              ...(uploadVisibility === 'space' && mySpaceState?.personalSpaceId
+                ? { space_id: mySpaceState.personalSpaceId }
+                : uploadVisibility === 'public' && defaultSpaceId
+                  ? { space_id: defaultSpaceId }
+                  : {}),
+              shared_with_emails: uploadVisibility === 'private' ? [] : null,
             }
           : {}),
       };
@@ -1054,7 +1063,17 @@ export function UploadPage() {
           follow_up_date: draft.followUpDate || null,
           ai_summary: draft.aiSummary || null,
           file_hashes: draft.hash ? [draft.hash] : [],
-          ...(spacesSupported && activeSpaceId ? { space_id: activeSpaceId } : {}),
+          ...(spacesSupported
+            ? {
+                visibility: uploadVisibility,
+                ...(uploadVisibility === 'space' && mySpaceState?.personalSpaceId
+                  ? { space_id: mySpaceState.personalSpaceId }
+                  : uploadVisibility === 'public' && defaultSpaceId
+                    ? { space_id: defaultSpaceId }
+                    : {}),
+                shared_with_emails: uploadVisibility === 'private' ? [] : null,
+              }
+            : {}),
         };
         try {
           await saveDocumentWithFallback(docId, false, basePayload, enrichmentPayload);
@@ -1836,92 +1855,78 @@ export function UploadPage() {
               </div>
             )}
 
-            {/* Who can see this? (Spaces & Per-Document Privacy) */}
+            {/* Who can see this? (3-Mode Privacy: Public / Space / Private) */}
             {spacesSupported && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-800">
                     Who can see this report?
                   </span>
-                  {activeSpace && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700">
-                      {!activeSpace.is_default && <Lock className="w-3 h-3" aria-hidden="true" />}
-                      {activeSpace.name}
-                    </span>
-                  )}
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Defaults to {mySpaceState?.mode === 'private' ? 'Private' : mySpaceState?.mode === 'space' ? 'Space' : 'Public'}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setShareMode('space')}
-                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
-                      shareMode === 'space'
+                    onClick={() => {
+                      visibilityTouchedRef.current = true;
+                      setUploadVisibility('public');
+                    }}
+                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      uploadVisibility === 'public'
                         ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-white text-slate-700 border-slate-200'
                     }`}
                   >
-                    Everyone in {activeSpace?.name || 'Space'}
+                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                    Public
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShareMode('private')}
-                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
-                      shareMode === 'private'
-                        ? 'bg-teal-700 text-white border-teal-700'
-                        : 'bg-white text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    Only me (Private)
-                  </button>
-                  {familyDirectory.length > 0 && (
+                  {(canCreateSpace || Boolean(mySpaceState?.personalSpaceId)) && (
                     <button
                       type="button"
-                      onClick={() => setShareMode('selected')}
-                      className={`min-h-11 px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
-                        shareMode === 'selected'
+                      onClick={() => {
+                        visibilityTouchedRef.current = true;
+                        setUploadVisibility('space');
+                      }}
+                      className={`min-h-11 px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        uploadVisibility === 'space'
                           ? 'bg-teal-700 text-white border-teal-700'
                           : 'bg-white text-slate-700 border-slate-200'
                       }`}
                     >
-                      Choose people…
+                      <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                      {mySpaceState && mySpaceState.spaceMembers.length > 0
+                        ? `Space (${mySpaceState.spaceMembers.length})`
+                        : 'Space'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      visibilityTouchedRef.current = true;
+                      setUploadVisibility('private');
+                    }}
+                    className={`min-h-11 px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      uploadVisibility === 'private'
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    Private
+                  </button>
                 </div>
-                {shareMode === 'space' && activeSpace && !activeSpace.is_default && (
-                  <p className="text-[11px] text-slate-500">
-                    Shared only with the members selected for <strong>{activeSpace.name}</strong> in
-                    Settings → Private Spaces.
-                  </p>
-                )}
-                {shareMode === 'selected' && familyDirectory.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {familyDirectory.map((person) => {
-                      const clean = person.email.toLowerCase();
-                      const checked = selectedShareEmails.includes(clean);
-                      return (
-                        <button
-                          key={clean}
-                          type="button"
-                          onClick={() =>
-                            setSelectedShareEmails((prev) =>
-                              checked ? prev.filter((e) => e !== clean) : [...prev, clean],
-                            )
-                          }
-                          className={`min-h-11 px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                            checked
-                              ? 'bg-teal-50 border-teal-700 text-teal-900'
-                              : 'bg-white border-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {checked && <Check className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />}
-                          {person.label && person.label.toLowerCase() !== 'family'
-                            ? person.label
-                            : person.email}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <p className="text-[11px] text-slate-500">
+                  {uploadVisibility === 'public' &&
+                    'Visible to everyone on VaultMed. Change your default in Settings → Spaces & Family.'}
+                  {uploadVisibility === 'space' &&
+                    (mySpaceState && mySpaceState.spaceMembers.length > 0
+                      ? `Visible only to you and the ${mySpaceState.spaceMembers.length} ${mySpaceState.spaceMembers.length === 1 ? 'person' : 'people'} in your Space.`
+                      : 'Visible only to you until you choose members in Settings → Spaces & Family.')}
+                  {uploadVisibility === 'private' &&
+                    'Visible only to you. Nobody else on VaultMed can see this report.'}
+                </p>
               </div>
             )}
 

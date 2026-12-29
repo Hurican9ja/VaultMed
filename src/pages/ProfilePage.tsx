@@ -4,13 +4,16 @@ import {
   ArrowLeft,
   Camera,
   Check,
+  CheckSquare,
   FileText,
+  Globe,
   Loader2,
   Lock,
   Pencil,
   Plus,
   Search,
   Share2,
+  Users,
   X,
 } from 'lucide-react';
 import { DocumentCard } from '../components/DocumentCard';
@@ -30,8 +33,9 @@ import {
   type AccountProfile,
 } from '../lib/profiles';
 import { groupDocumentsByMonth } from '../lib/search';
+import { inferDocVisibility, setDocumentsVisibility } from '../lib/spaces';
 import { useAppBack } from '../lib/useAppBack';
-import type { DocType, SearchDocumentRow } from '../lib/types';
+import type { DocType, DocVisibility, SearchDocumentRow } from '../lib/types';
 
 const TYPE_FILTERS: Array<{ value: DocType | 'all'; label: string }> = [
   { value: 'all', label: 'All' },
@@ -44,8 +48,8 @@ const TYPE_FILTERS: Array<{ value: DocType | 'all'; label: string }> = [
 
 export function ProfilePage() {
   const { userId: paramUserId } = useParams<{ userId: string }>();
-  const { user, isAdmin } = useAuth();
-  const { members, pinnedDocIds } = useVaultCache();
+  const { user, isAdmin, canCreateSpace } = useAuth();
+  const { members, pinnedDocIds, invalidateDocuments } = useVaultCache();
   const toast = useToast();
   const goBack = useAppBack('/profiles');
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -70,6 +74,10 @@ export function ProfilePage() {
   // Scoped search & filter inside this profile's uploads
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<DocType | 'all'>('all');
+  const [visFilter, setVisFilter] = useState<DocVisibility | 'all'>('all');
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [shareTarget, setShareTarget] = useState<SearchDocumentRow | null>(null);
 
   const memberNameById = useMemo(
@@ -123,6 +131,7 @@ export function ProfilePage() {
     const q = query.trim().toLowerCase();
     return docs.filter((d) => {
       if (typeFilter !== 'all' && d.doc_type !== typeFilter) return false;
+      if (visFilter !== 'all' && inferDocVisibility(d) !== visFilter) return false;
       if (!q) return true;
       const hay = [
         d.member_name,
@@ -144,7 +153,36 @@ export function ProfilePage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [docs, query, typeFilter]);
+  }, [docs, query, typeFilter, visFilter]);
+
+  const canUseSpaceMode = canCreateSpace || Boolean(profile?.personal_space_id);
+
+  const handleChangeVisibility = async (docIds: string[], next: DocVisibility) => {
+    if (docIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const updated = await setDocumentsVisibility(docIds, next);
+      setDocs((prev) =>
+        prev.map((d) => (docIds.includes(d.id) ? { ...d, visibility: next } : d)),
+      );
+      setSelectedIds([]);
+      setSelectMode(false);
+      invalidateDocuments();
+      toast({
+        message: `Moved ${updated || docIds.length} ${(updated || docIds.length) === 1 ? 'report' : 'reports'} to ${
+          next === 'public' ? 'Public' : next === 'space' ? 'Space' : 'Private'
+        }!`,
+        tone: 'success',
+      });
+    } catch (err) {
+      toast({
+        message: toFriendlyErrorMessage(err, 'Could not update visibility.'),
+        tone: 'error',
+      });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const monthGroups = useMemo(() => groupDocumentsByMonth(filteredDocs), [filteredDocs]);
 
@@ -501,7 +539,53 @@ export function ProfilePage() {
               <FileText className="w-4 h-4 text-teal-700" aria-hidden="true" />
               Uploaded by {isMe ? 'You' : displayName} ({filteredDocs.length})
             </h2>
+            {isMe && docs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectMode((v) => !v);
+                  setSelectedIds([]);
+                }}
+                className={`min-h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  selectMode
+                    ? 'border-teal-700 bg-teal-50 text-teal-900'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                {selectMode ? 'Cancel' : 'Select'}
+              </button>
+            )}
           </div>
+
+          {isMe && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {(
+                [
+                  { id: 'all', label: 'All modes' },
+                  { id: 'public', label: 'Public' },
+                  { id: 'space', label: 'Space' },
+                  { id: 'private', label: 'Private' },
+                ] as const
+              ).map((m) => {
+                const active = visFilter === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setVisFilter(m.id)}
+                    className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="space-y-2.5">
             <div className="relative">
@@ -577,7 +661,19 @@ export function ProfilePage() {
                         key={doc.id}
                         doc={doc}
                         isOfflineSaved={pinnedDocIds.has(doc.id)}
+                        selectable={isMe && selectMode}
+                        selected={selectedIds.includes(doc.id)}
+                        onToggleSelect={(id) =>
+                          setSelectedIds((prev) =>
+                            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                          )
+                        }
                         onShare={(target) => setShareTarget(target)}
+                        onChangeVisibility={
+                          isMe && !selectMode
+                            ? (target, next) => void handleChangeVisibility([target.id], next)
+                            : undefined
+                        }
                       />
                     ))}
                   </div>
@@ -586,6 +682,56 @@ export function ProfilePage() {
             </div>
           )}
         </section>
+      )}
+
+      {/* Bulk Visibility Action Bar (Your Profile) */}
+      {isMe && selectMode && filteredDocs.length > 0 && (
+        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-semibold text-slate-900 tabular-nums">
+              {selectedIds.length} selected
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedIds(
+                  selectedIds.length === filteredDocs.length ? [] : filteredDocs.map((d) => d.id),
+                )
+              }
+              className="font-semibold text-teal-700 hover:underline cursor-pointer"
+            >
+              {selectedIds.length === filteredDocs.length ? 'Clear' : 'All'}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={bulkBusy || selectedIds.length === 0}
+              onClick={() => void handleChangeVisibility(selectedIds, 'public')}
+              className="min-h-10 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            >
+              <Globe className="w-3.5 h-3.5" aria-hidden="true" /> Public
+            </button>
+            {canUseSpaceMode && (
+              <button
+                type="button"
+                disabled={bulkBusy || selectedIds.length === 0}
+                onClick={() => void handleChangeVisibility(selectedIds, 'space')}
+                className="min-h-10 px-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Users className="w-3.5 h-3.5" aria-hidden="true" /> Space
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={bulkBusy || selectedIds.length === 0}
+              onClick={() => void handleChangeVisibility(selectedIds, 'private')}
+              className="min-h-10 px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            >
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Private
+            </button>
+          </div>
+        </div>
       )}
 
       <ShareModal

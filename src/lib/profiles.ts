@@ -1,7 +1,7 @@
 import { STORAGE_BUCKET } from './constants';
 import { getSignedFileUrl } from './storage';
 import { supabase } from './supabase';
-import type { DocumentRecord } from './types';
+import type { DocVisibility, DocumentRecord } from './types';
 
 export interface AccountProfile {
   user_id: string | null;
@@ -11,6 +11,8 @@ export interface AccountProfile {
   avatar_path: string | null;
   avatar_url: string | null;
   show_uploads_on_profile: boolean;
+  default_visibility?: DocVisibility;
+  personal_space_id?: string | null;
   role: 'admin' | 'member';
   can_create_space: boolean;
 }
