@@ -251,8 +251,9 @@ export function SpacesManagerCard() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900 truncate">
-                    {space.is_default ? space.name : `🔒 ${space.name}`}
+                  <span className="text-sm font-semibold text-slate-900 truncate inline-flex items-center gap-1.5">
+                    {!space.is_default && <Lock className="w-3.5 h-3.5 text-teal-700 shrink-0" aria-hidden="true" />}
+                    <span className="truncate">{space.name}</span>
                   </span>
                   {active && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-700 text-white shrink-0">

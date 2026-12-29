@@ -4,6 +4,7 @@ import {
   Download,
   HelpCircle,
   Home,
+  Lock,
   Moon,
   Pill,
   Plus,
@@ -406,13 +407,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={s.id}
                   type="button"
                   onClick={() => setActiveSpaceId(s.id)}
-                  className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                     active
                       ? 'bg-teal-700 text-white border-teal-700'
                       : 'bg-white text-slate-700 border-slate-200'
                   }`}
                 >
-                  {s.is_default ? s.name : `🔒 ${s.name}`}
+                  {!s.is_default && <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                  <span>{s.name}</span>
                 </button>
               );
             })}

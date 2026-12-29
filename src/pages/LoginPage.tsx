@@ -128,6 +128,8 @@ export function LoginPage() {
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
+                  autoComplete="email"
+                  enterKeyHint="send"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -167,6 +169,7 @@ export function LoginPage() {
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
+                enterKeyHint="done"
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value)}
                 placeholder="123456"

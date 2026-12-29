@@ -7,11 +7,13 @@ import {
   CalendarPlus,
   Loader2,
   Pill,
+  Plus,
   Printer,
   Share2,
   User,
 } from 'lucide-react';
 import { DocumentCard } from '../components/DocumentCard';
+import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
@@ -27,13 +29,14 @@ export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
   const goBack = useAppBack('/members');
-  const { members, medicines, recentDocs, isOffline } = useVaultCache();
+  const { members, medicines, recentDocs, pinnedDocIds, isOffline } = useVaultCache();
   const member = members.find((m) => m.id === id) ?? null;
 
   const [docs, setDocs] = useState<SearchDocumentRow[]>(() =>
     recentDocs.filter((d) => d.member_id === id),
   );
   const [loading, setLoading] = useState(true);
+  const [shareTarget, setShareTarget] = useState<SearchDocumentRow | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -165,7 +168,14 @@ export function MemberDetailPage() {
           </div>
         </div>
 
-        <div className="print:hidden flex items-center gap-2">
+        <div className="print:hidden flex flex-wrap items-center gap-2">
+          <Link
+            to={`/upload?member=${member.id}`}
+            className="min-h-10 px-3.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-sm font-medium inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Add Report</span>
+          </Link>
           <button
             type="button"
             onClick={() => {
@@ -293,8 +303,23 @@ export function MemberDetailPage() {
                 <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
                   {lv.value} {lv.unit && <span className="text-xs font-normal text-slate-500">{lv.unit}</span>}
                 </div>
-                <div className="text-[10px] text-slate-500 tabular-nums mt-0.5">
-                  {formatDocDate(lv.date)}
+                <div className="flex items-center justify-between gap-1 mt-1">
+                  <span className="text-[10px] text-slate-500 tabular-nums">
+                    {formatDocDate(lv.date)}
+                  </span>
+                  {lv.flag && (
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        lv.flag === 'high'
+                          ? 'text-rose-800'
+                          : lv.flag === 'low'
+                            ? 'text-amber-900'
+                            : 'text-emerald-800'
+                      }`}
+                    >
+                      {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
+                    </span>
+                  )}
                 </div>
               </Link>
             ))}
@@ -333,7 +358,7 @@ export function MemberDetailPage() {
                       location: [d.clinic_name, d.location].filter(Boolean).join(', '),
                     })
                   }
-                  className="print:hidden min-h-9 px-3 rounded-lg bg-white border border-amber-200 text-amber-900 font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-amber-100"
+                  className="print:hidden min-h-10 px-3 rounded-lg bg-white border border-amber-200 text-amber-900 font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-amber-100"
                 >
                   <CalendarPlus className="w-3.5 h-3.5" /> Add to Calendar
                 </button>
@@ -359,11 +384,23 @@ export function MemberDetailPage() {
         ) : (
           <div className="space-y-3">
             {docs.map((doc) => (
-              <DocumentCard key={doc.id} doc={doc} />
+              <DocumentCard
+                key={doc.id}
+                doc={doc}
+                isOfflineSaved={pinnedDocIds.has(doc.id)}
+                onShare={(target) => setShareTarget(target)}
+              />
             ))}
           </div>
         )}
       </section>
+
+      <ShareModal
+        open={Boolean(shareTarget)}
+        docs={shareTarget ? [shareTarget] : []}
+        memberNameById={new Map(members.map((m) => [m.id, m.full_name]))}
+        onClose={() => setShareTarget(null)}
+      />
     </div>
   );
 }

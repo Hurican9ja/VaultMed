@@ -228,10 +228,14 @@ export function UploadPage() {
 
   useEffect(() => {
     setMembers(cachedMembers);
-    if (!isEdit && !memberId && cachedMembers.length === 1) {
+    if (isEdit || memberId) return;
+    const requestedMember = searchParams.get('member');
+    if (requestedMember && cachedMembers.some((m) => m.id === requestedMember)) {
+      setMemberId(requestedMember);
+    } else if (cachedMembers.length === 1) {
       setMemberId(cachedMembers[0]!.id);
     }
-  }, [cachedMembers, isEdit, memberId]);
+  }, [cachedMembers, isEdit, memberId, searchParams]);
 
   const showSubmitError = (msg: string) => {
     setError(msg);

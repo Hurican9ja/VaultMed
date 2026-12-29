@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Loader2, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { ChevronRight, Loader2, Pencil, Plus, Trash2, Upload, Users, X } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { StringTagInput } from '../components/TagInput';
 import { useToast } from '../components/ToastProvider';
@@ -26,11 +26,19 @@ const EMPTY_FORM: MemberFormState = {
   notes: '',
 };
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
+}
+
 export function MembersPage() {
   const confirm = useConfirm();
   const toast = useToast();
   const {
     members,
+    medicines,
     activeSpaceId,
     spacesSupported,
     loadingMembers,
@@ -38,6 +46,7 @@ export function MembersPage() {
     removeMemberLocal,
     refreshMembers,
   } = useVaultCache();
+  const formRef = useRef<HTMLFormElement>(null);
   const [docCounts, setDocCounts] = useState<Record<string, number>>({});
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -71,6 +80,7 @@ export function MembersPage() {
     setForm(EMPTY_FORM);
     setError(null);
     setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const openEdit = (member: Member) => {
@@ -83,6 +93,7 @@ export function MembersPage() {
     });
     setError(null);
     setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -193,6 +204,7 @@ export function MembersPage() {
 
       {showForm && (
         <form
+          ref={formRef}
           onSubmit={(e) => void handleSubmit(e)}
           className="bg-white rounded-2xl border border-teal-200 shadow-xs p-5 space-y-4"
         >
@@ -283,20 +295,30 @@ export function MembersPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {members.map((member) => {
             const count = docCounts[member.id] ?? 0;
+            const medCount = medicines.filter((m) => m.member_id === member.id && m.active).length;
             return (
               <div
                 key={member.id}
                 className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col gap-3"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <Link to={`/members/${member.id}`} className="min-w-0 flex-1 group">
-                    <h3 className="font-semibold text-slate-900 text-base group-hover:text-teal-700 transition-colors inline-flex items-center gap-1">
-                      {member.full_name}
-                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700" aria-hidden="true" />
-                    </h3>
-                    <p className="text-xs text-slate-500 tabular-nums">
-                      {count} {count === 1 ? 'report' : 'reports'} · Open Health Card
-                    </p>
+                  <Link to={`/members/${member.id}`} className="min-w-0 flex-1 group flex items-center gap-3">
+                    <span
+                      className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      {getInitials(member.full_name)}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-slate-900 text-base group-hover:text-teal-700 transition-colors inline-flex items-center gap-1 max-w-full">
+                        <span className="truncate">{member.full_name}</span>
+                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" aria-hidden="true" />
+                      </h3>
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        {count} {count === 1 ? 'report' : 'reports'} · {medCount}{' '}
+                        {medCount === 1 ? 'med' : 'meds'}
+                      </p>
+                    </div>
                   </Link>
                   <div className="flex gap-1.5">
                     <button
@@ -340,6 +362,22 @@ export function MembersPage() {
                 )}
 
                 {member.notes && <p className="text-xs text-slate-500">{member.notes}</p>}
+
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <Link
+                    to={`/members/${member.id}`}
+                    className="min-h-9 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center"
+                  >
+                    Open Health Card
+                  </Link>
+                  <Link
+                    to={`/upload?member=${member.id}`}
+                    className="min-h-9 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-medium inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    Add Report
+                  </Link>
+                </div>
               </div>
             );
           })}

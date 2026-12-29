@@ -8,6 +8,8 @@ import {
   Pencil,
   Pill,
   Plus,
+  Search,
+  Share2,
   Sparkles,
   Trash2,
   X,
@@ -107,6 +109,7 @@ export function MedicinesPage() {
 
   const [tab, setTab] = useState<'active' | 'past'>('active');
   const [filterMemberId, setFilterMemberId] = useState<string | null>(null);
+  const [medQuery, setMedQuery] = useState('');
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<MedicineRecord | null>(null);
@@ -122,6 +125,7 @@ export function MedicinesPage() {
 
   const cameraRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [aiReady, setAiReady] = useState<boolean>(() => isAiExtractorConfigured(getAiSettings()));
   const loading = loadingMedicines && medicines.length === 0;
@@ -227,6 +231,7 @@ export function MedicinesPage() {
       member_id: filterMemberId ?? (members.length === 1 ? members[0]!.id : null),
     });
     setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const openEdit = (med: MedicineRecord) => {
@@ -249,6 +254,7 @@ export function MedicinesPage() {
       notes: med.notes ?? '',
     });
     setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const runStripExtract = async (photo: File) => {
@@ -481,11 +487,57 @@ export function MedicinesPage() {
   };
 
   const memberNameById = new Map(members.map((m) => [m.id, m.full_name]));
+  const timingRank: Record<MedicineTiming, number> = { morning: 0, afternoon: 1, night: 2 };
+  const normalizedQuery = medQuery.trim().toLowerCase();
   const filteredMeds = medicines.filter((m) => {
     if (tab === 'active' ? !m.active : m.active) return false;
     if (filterMemberId && m.member_id !== filterMemberId) return false;
+    if (normalizedQuery) {
+      const hay = [
+        m.brand_name,
+        m.generic_salt,
+        m.strength,
+        m.condition_tag,
+        m.notes,
+        memberNameById.get(m.member_id),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(normalizedQuery)) return false;
+    }
     return true;
   });
+
+  const handleShareMedList = () => {
+    const activeList = medicines.filter(
+      (m) => m.active && (!filterMemberId || m.member_id === filterMemberId),
+    );
+    if (activeList.length === 0) return;
+    const scopeName = filterMemberId ? memberNameById.get(filterMemberId) ?? 'Family' : 'Family';
+    const lines = [`*Current Medicines — ${scopeName}*`, ''];
+    for (const m of activeList) {
+      const orderedTimes = [...m.timing].sort((a, b) => timingRank[a] - timingRank[b]);
+      const parts = [
+        `${m.brand_name}${m.strength ? ` ${m.strength}` : ''}`,
+        MEDICINE_FORM_LABEL[m.form] ?? m.form,
+        orderedTimes.length ? orderedTimes.join('/') : '',
+        m.food_note !== 'none' ? FOOD_NOTE_LABEL[m.food_note] : '',
+      ].filter(Boolean);
+      const who = !filterMemberId ? ` (${memberNameById.get(m.member_id) ?? 'Family'})` : '';
+      lines.push(`- ${parts.join(' · ')}${who}`);
+    }
+    lines.push('', '— Shared from VaultMed');
+    const text = lines.join('\n');
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      navigator.share({ title: `Medicines — ${scopeName}`, text }).catch(() => {});
+    } else {
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => toast({ message: 'Copied medicine list — ready to paste!', tone: 'success' }))
+        .catch(() => toast({ message: 'Could not copy list.', tone: 'error' }));
+    }
+  };
 
   const memberPrescriptions = prescriptions.filter(
     (p) => !form.member_id || p.member_id === form.member_id,
@@ -507,13 +559,26 @@ export function MedicinesPage() {
             Take a photo of the medicine pack or type it in. You pick the times yourself.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="shrink-0 min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" /> Add Medicine
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {activeCount > 0 && (
+            <button
+              type="button"
+              onClick={handleShareMedList}
+              className="min-h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              title="Share active medicines list"
+            >
+              <Share2 className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Share List</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreate}
+            className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add Medicine
+          </button>
+        </div>
       </div>
 
       {/* Member Filter & Taking Now / Stopped Tabs */}
@@ -528,25 +593,43 @@ export function MedicinesPage() {
           />
         )}
 
-        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-          <button
-            type="button"
-            onClick={() => setTab('active')}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
-              tab === 'active' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Taking Now ({activeCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('past')}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
-              tab === 'past' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Stopped ({pastCount})
-          </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+            <button
+              type="button"
+              onClick={() => setTab('active')}
+              className={`min-h-9 px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
+                tab === 'active' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Taking Now ({activeCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('past')}
+              className={`min-h-9 px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
+                tab === 'past' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Stopped ({pastCount})
+            </button>
+          </div>
+          {medicines.length >= 3 && (
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
+              <Search
+                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={medQuery}
+                onChange={(e) => setMedQuery(e.target.value)}
+                placeholder="Search medicine or salt…"
+                aria-label="Search medicines"
+                className="w-full min-h-10 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -559,6 +642,7 @@ export function MedicinesPage() {
       {/* Add / Edit Medicine Form */}
       {showForm && (
         <form
+          ref={formRef}
           onSubmit={(e) => void handleSubmit(e)}
           className="bg-white rounded-2xl border border-teal-200 shadow-xs p-4 sm:p-5 space-y-4"
         >
@@ -877,14 +961,26 @@ export function MedicinesPage() {
           <Loader2 className="w-6 h-6 animate-spin text-teal-700" />
         </div>
       ) : filteredMeds.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2.5">
           <Pill className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="text-sm font-medium text-slate-700">
-            No {tab === 'active' ? 'current' : 'stopped'} medicines added yet.
+            {normalizedQuery
+              ? `No ${tab === 'active' ? 'current' : 'stopped'} medicines match "${medQuery.trim()}".`
+              : `No ${tab === 'active' ? 'current' : 'stopped'} medicines added yet.`}
           </p>
-          <p className="text-xs text-slate-500">
-            Tap &ldquo;Add Medicine&rdquo; to take a photo or type it in.
-          </p>
+          {normalizedQuery ? (
+            <button
+              type="button"
+              onClick={() => setMedQuery('')}
+              className="min-h-10 px-4 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Clear search
+            </button>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Tap &ldquo;Add Medicine&rdquo; to take a photo or type it in.
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -960,14 +1056,16 @@ export function MedicinesPage() {
                     {med.condition_tag}
                   </span>
                 )}
-                {med.timing.map((t) => (
-                  <span
-                    key={t}
-                    className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-medium capitalize"
-                  >
-                    {t}
-                  </span>
-                ))}
+                {[...med.timing]
+                  .sort((a, b) => timingRank[a] - timingRank[b])
+                  .map((t) => (
+                    <span
+                      key={t}
+                      className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-medium capitalize"
+                    >
+                      {t}
+                    </span>
+                  ))}
                 {med.food_note !== 'none' && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium">
                     {FOOD_NOTE_LABEL[med.food_note]}

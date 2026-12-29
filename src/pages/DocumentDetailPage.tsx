@@ -8,6 +8,7 @@ import {
   CalendarPlus,
   Download,
   Loader2,
+  Lock,
   MapPin,
   Pencil,
   Pill,
@@ -50,6 +51,7 @@ export function DocumentDetailPage() {
   const {
     members,
     recentDocs,
+    activeSpace,
     trashSupported,
     invalidateDocuments,
     refreshPinnedIds,
@@ -216,7 +218,7 @@ export function DocumentDetailPage() {
       return;
     }
 
-    await Promise.all([removeStorageFiles(paths), unpinDocumentOffline(doc.id)]);
+    await Promise.all([removeStorageFiles(paths), unpinDocumentOffline(doc.id, user?.id)]);
     invalidateDocuments();
     toast({ message: 'Report deleted.', tone: 'info' });
     navigate('/', { replace: true });
@@ -267,6 +269,23 @@ export function DocumentDetailPage() {
                 <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                 {formatDocDate(doc.doc_date)}
               </span>
+              {doc.shared_with_emails !== null && doc.shared_with_emails !== undefined ? (
+                <Link
+                  to={`/documents/${doc.id}/edit`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold hover:bg-teal-100"
+                  title="Change who can see this report"
+                >
+                  <Lock className="w-3 h-3" aria-hidden="true" />
+                  {doc.shared_with_emails.length === 0
+                    ? 'Only me'
+                    : `Shared with ${doc.shared_with_emails.length}`}
+                </Link>
+              ) : activeSpace ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                  {!activeSpace.is_default && <Lock className="w-3 h-3" aria-hidden="true" />}
+                  {activeSpace.name}
+                </span>
+              ) : null}
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
               {doc.clinic_name || doc.doctor_name || DOC_TYPE_LABEL[doc.doc_type]}

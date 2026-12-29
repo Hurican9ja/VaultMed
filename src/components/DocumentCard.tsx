@@ -13,8 +13,11 @@ import {
   Share2,
   Stethoscope,
   User,
+  WifiOff,
 } from 'lucide-react';
+import { useToast } from './ToastProvider';
 import { DOC_TYPE_SHORT } from '../lib/constants';
+import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { formatDocDate } from '../lib/search';
 import { getSignedFileUrl } from '../lib/storage';
 import type { DocType, SearchDocumentRow } from '../lib/types';
@@ -32,6 +35,7 @@ const TYPE_ACCENT_BAR: Record<DocType, string> = {
 export function DocumentCard({
   doc,
   highlightLatest = false,
+  isOfflineSaved = false,
   selectable = false,
   selected = false,
   onToggleSelect,
@@ -39,11 +43,13 @@ export function DocumentCard({
 }: {
   doc: SearchDocumentRow;
   highlightLatest?: boolean;
+  isOfflineSaved?: boolean;
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: (docId: string) => void;
   onShare?: (doc: SearchDocumentRow) => void;
 }) {
+  const toast = useToast();
   const [opening, setOpening] = useState(false);
 
   const firstFile = doc.files?.[0];
@@ -56,8 +62,11 @@ export function DocumentCard({
     try {
       const url = await getSignedFileUrl(firstFile.path);
       window.open(url, '_blank', 'noopener,noreferrer');
-    } catch {
-      // Fallback: user can tap card to open detail page
+    } catch (err) {
+      toast({
+        message: toFriendlyErrorMessage(err, 'Could not open this file. Open the report to try offline mode.'),
+        tone: 'error',
+      });
     } finally {
       setOpening(false);
     }
@@ -147,6 +156,15 @@ export function DocumentCard({
                 {doc.shared_with_emails.length === 0
                   ? 'Private'
                   : `Shared (${doc.shared_with_emails.length})`}
+              </span>
+            )}
+            {isOfflineSaved && (
+              <span
+                className="inline-flex items-center gap-1 text-emerald-700 font-medium"
+                title="Encrypted copy saved on this device"
+              >
+                <WifiOff className="w-3 h-3" aria-hidden="true" />
+                Offline
               </span>
             )}
           </div>

@@ -6,6 +6,7 @@ import {
   Download,
   FileText,
   Loader2,
+  Lock,
   Pill,
   PlusCircle,
   Search,
@@ -28,7 +29,7 @@ import {
   getAiSettings,
   isAiExtractorConfigured,
 } from '../lib/aiSettings';
-import { MEDICINE_FORM_LABEL } from '../lib/constants';
+import { DOC_TYPE_SHORT, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import {
   extractLabTrends,
@@ -65,6 +66,7 @@ export function VaultHomePage() {
     medicines: cachedMedicines,
     recentDocs,
     pinnedDocIds,
+    spaces,
     activeSpaceId,
     activeSpace,
     spacesSupported,
@@ -308,7 +310,15 @@ export function VaultHomePage() {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family Health Records</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family Health Records</h1>
+            {spacesSupported && spaces.length > 1 && activeSpace && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold">
+                {!activeSpace.is_default && <Lock className="w-3 h-3" aria-hidden="true" />}
+                {activeSpace.name}
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-sm text-slate-500">
             Find any report, prescription, or medicine in seconds.
           </p>
@@ -328,7 +338,7 @@ export function VaultHomePage() {
               }`}
             >
               <CheckSquare className="w-4 h-4" aria-hidden="true" />
-              <span>{selectMode ? 'Done' : 'Select'}</span>
+              <span>{selectMode ? 'Cancel' : 'Select'}</span>
             </button>
           )}
         </div>
@@ -337,7 +347,7 @@ export function VaultHomePage() {
       {/* Pending Access Request Banner (Admin only) */}
       {isAdmin && pendingRequestCount > 0 && (
         <Link
-          to="/settings"
+          to="/settings?section=family"
           className="flex items-center justify-between gap-2.5 rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 text-xs sm:text-sm text-teal-900 hover:bg-teal-100 transition-colors"
         >
           <span className="inline-flex items-center gap-2 font-semibold min-w-0">
@@ -432,6 +442,52 @@ export function VaultHomePage() {
             setOfflineOnly(false);
           }}
         />
+
+        {!showAdvanced &&
+          (filters.docType || filters.condition || filters.testTag || filters.dateFrom || filters.dateTo) && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {filters.docType && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, docType: null }))}
+                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {DOC_TYPE_SHORT[filters.docType]}
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
+              {filters.condition && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, condition: null }))}
+                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {filters.condition}
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
+              {filters.testTag && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, testTag: null }))}
+                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  Test: {filters.testTag}
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
+              {(filters.dateFrom || filters.dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, dateFrom: null, dateTo: null }))}
+                  className="shrink-0 min-h-8 px-2.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer tabular-nums"
+                >
+                  {filters.dateFrom || 'Any'} → {filters.dateTo || 'Now'}
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
 
         {(isOffline || pinnedDocIds.size > 0) && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -664,6 +720,7 @@ export function VaultHomePage() {
                     key={doc.id}
                     doc={doc}
                     highlightLatest={Boolean(parsedQuery?.wantsLatest && groupIdx === 0 && idx === 0)}
+                    isOfflineSaved={pinnedDocIds.has(doc.id)}
                     selectable={selectMode}
                     selected={selectedIds.includes(doc.id)}
                     onToggleSelect={toggleSelect}
@@ -736,17 +793,32 @@ export function VaultHomePage() {
       )}
 
       {/* Multi-Select Floating Action Bar */}
-      {selectMode && selectedDocs.length > 0 && (
-        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold text-slate-900 tabular-nums">
-            {selectedDocs.length} selected
-          </span>
-          <div className="flex items-center gap-2">
+      {selectMode && visibleResults.length > 0 && (
+        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-semibold text-slate-900 tabular-nums shrink-0">
+              {selectedDocs.length} selected
+            </span>
             <button
               type="button"
-              disabled={bulkDownloading}
+              onClick={() => {
+                if (selectedDocs.length === visibleResults.length) {
+                  setSelectedIds([]);
+                } else {
+                  setSelectedIds(visibleResults.map((d) => d.id));
+                }
+              }}
+              className="text-xs font-medium text-teal-700 hover:underline cursor-pointer shrink-0"
+            >
+              {selectedDocs.length === visibleResults.length ? 'Clear' : 'Select All'}
+            </button>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={bulkDownloading || selectedDocs.length === 0}
               onClick={() => void handleBulkDownload()}
-              className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {bulkDownloading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -757,11 +829,12 @@ export function VaultHomePage() {
             </button>
             <button
               type="button"
+              disabled={selectedDocs.length === 0}
               onClick={() => {
                 setShareDocs(selectedDocs);
                 setShareOpen(true);
               }}
-              className="min-h-10 px-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-10 px-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Share2 className="w-3.5 h-3.5" />
               Share
