@@ -159,20 +159,8 @@ export function SpacesManagerCard() {
         name: newSpaceName,
         ownerId: user.id,
         ownerEmail: user.email,
+        sharedEmails: newSpaceShareEmails,
       });
-
-      if (newSpaceShareEmails.length > 0) {
-        await Promise.all(
-          newSpaceShareEmails.map((email) =>
-            addSpaceMember({
-              spaceId: created.id,
-              email,
-              role: 'viewer',
-              addedBy: user.id,
-            }),
-          ),
-        );
-      }
 
       await refreshSpaces();
       await loadMembersForSpace(created.id);

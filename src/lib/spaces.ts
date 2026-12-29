@@ -55,10 +55,32 @@ export async function createPrivateSpace(params: {
   name: string;
   ownerId: string;
   ownerEmail: string;
+  sharedEmails?: string[];
 }): Promise<SpaceRecord> {
   const cleanName = params.name.trim().slice(0, 80);
   if (!cleanName) throw new Error('Enter a name for your space.');
+  const cleanShared = Array.from(
+    new Set((params.sharedEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean)),
+  );
 
+  // Prefer atomic SECURITY DEFINER RPC (0009) so spaces + initial sharing happen in one transaction
+  const rpcRes = await supabase.rpc('create_private_space', {
+    p_name: cleanName,
+    p_shared_emails: cleanShared,
+  });
+  if (!rpcRes.error && rpcRes.data) {
+    return rpcRes.data as SpaceRecord;
+  }
+
+  const rpcCode = String(rpcRes.error?.code ?? '');
+  const rpcMsg = String(rpcRes.error?.message ?? '').toLowerCase();
+  const rpcMissing =
+    rpcCode === 'PGRST202' || rpcCode === '42883' || rpcMsg.includes('could not find the function');
+  if (rpcRes.error && !rpcMissing) {
+    throw rpcRes.error;
+  }
+
+  // Fallback before migration 0009 is run
   const { data, error } = await supabase
     .from('spaces')
     .insert({
@@ -78,7 +100,20 @@ export async function createPrivateSpace(params: {
     }
     throw error;
   }
-  return data as SpaceRecord;
+  const created = data as SpaceRecord;
+  if (cleanShared.length > 0) {
+    await Promise.all(
+      cleanShared.map((email) =>
+        addSpaceMember({
+          spaceId: created.id,
+          email,
+          role: 'viewer',
+          addedBy: params.ownerId,
+        }),
+      ),
+    );
+  }
+  return created;
 }
 
 export async function renameSpace(spaceId: string, name: string): Promise<void> {
