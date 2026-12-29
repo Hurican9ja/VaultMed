@@ -16,6 +16,7 @@ import {
   HelpCircle,
   Loader2,
   LogOut,
+  Lock,
   Palette,
   ShieldCheck,
   Sparkles,
@@ -27,6 +28,8 @@ import {
 } from 'lucide-react';
 import { AppearanceSection } from '../components/AppearanceSection';
 import { useConfirm } from '../components/ConfirmDialog';
+import { SecurityOfflineCard } from '../components/SecurityOfflineCard';
+import { SpacesManagerCard } from '../components/SpacesManagerCard';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
@@ -61,16 +64,19 @@ import {
 } from '../lib/pushNotifications';
 import { formatBytes } from '../lib/search';
 import { getSavedFont } from '../lib/fonts';
+import { isMissingSpacesError, setAccountCanCreateSpace } from '../lib/spaces';
 import { supabase } from '../lib/supabase';
 import { getSavedTextSize, getSavedThemePreset, THEME_CHANGE_EVENT } from '../lib/theme';
 import { isMissingDeletedAtError } from '../lib/trash';
 import type { AccessRequestRow, AiSettings, AllowedEmailEntry, DocFile } from '../lib/types';
 
-type SettingsSectionId = 'appearance' | 'family' | 'ai' | 'storage' | 'tips';
+type SettingsSectionId = 'appearance' | 'family' | 'security' | 'ai' | 'storage' | 'tips';
+type FamilyTabId = 'members' | 'spaces' | 'alerts';
 
 const VALID_SECTIONS: readonly SettingsSectionId[] = [
   'appearance',
   'family',
+  'security',
   'ai',
   'storage',
   'tips',
@@ -99,14 +105,24 @@ export function SettingsPage() {
     lastSyncedAt,
     trashCount,
     trashSupported,
+    spaces,
+    spacesSupported,
     refreshPendingRequests,
+    refreshPinnedIds,
   } = useVaultCache();
 
   const rawSection = searchParams.get('section');
   const requestedSection = isSettingsSection(rawSection) ? rawSection : null;
-  const mobileSection =
-    requestedSection && (requestedSection !== 'family' || isAdmin) ? requestedSection : null;
+  const mobileSection = requestedSection;
   const desktopSection: SettingsSectionId = mobileSection ?? 'appearance';
+  const [familyTab, setFamilyTab] = useState<FamilyTabId>(() => (isAdmin ? 'members' : 'spaces'));
+  const [togglingSpaceEmail, setTogglingSpaceEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin && (familyTab === 'members' || familyTab === 'alerts')) {
+      setFamilyTab('spaces');
+    }
+  }, [isAdmin, familyTab]);
 
   const openSection = (section: SettingsSectionId | null) => {
     if (!section) {
@@ -239,14 +255,23 @@ export function SettingsPage() {
     if (!isAdmin) return;
     setLoadingAccess(true);
     setAccessError(null);
-    const [allowedRes, reqRes] = await Promise.all([
+    const [allowedPrimary, reqRes] = await Promise.all([
       supabase
         .from('allowed_emails')
-        .select('email, label, role, created_at')
+        .select('email, label, role, can_create_space, created_at')
         .order('role', { ascending: true })
         .order('created_at', { ascending: true }),
       fetchPendingAccessRequests().catch(() => ({ requests: [], supported: true })),
     ]);
+
+    let allowedRes: { data: unknown[] | null; error: unknown } = allowedPrimary;
+    if (allowedPrimary.error && isMissingSpacesError(allowedPrimary.error)) {
+      allowedRes = await supabase
+        .from('allowed_emails')
+        .select('email, label, role, created_at')
+        .order('role', { ascending: true })
+        .order('created_at', { ascending: true });
+    }
 
     if (allowedRes.error) {
       setAccessError(toFriendlyErrorMessage(allowedRes.error, 'Could not load family list.'));
@@ -304,7 +329,7 @@ export function SettingsPage() {
   }, [loadAllowedEmails]);
 
   useEffect(() => {
-    void listPinnedDocs().then(setPinnedDocs);
+    void listPinnedDocs(user?.id).then(setPinnedDocs);
 
     Promise.all([
       supabase.from('members').select('id', { count: 'exact', head: true }),
@@ -336,7 +361,7 @@ export function SettingsPage() {
         bytes,
       });
     });
-  }, [medicines, members.length]);
+  }, [medicines, members.length, user?.id]);
 
   const handleAddFamilyEmail = async (e: FormEvent) => {
     e.preventDefault();
@@ -402,6 +427,35 @@ export function SettingsPage() {
     }
   };
 
+  const handleToggleCanCreateSpace = async (entry: AllowedEmailEntry) => {
+    const next = !entry.can_create_space;
+    setTogglingSpaceEmail(entry.email);
+    setAccessError(null);
+    try {
+      await setAccountCanCreateSpace(entry.email, next);
+      setAllowedEmails((prev) =>
+        prev.map((item) =>
+          item.email === entry.email ? { ...item, can_create_space: next } : item,
+        ),
+      );
+      toast({
+        message: next
+          ? `${entry.label || entry.email} can now create private spaces.`
+          : `Turned off private space creation for ${entry.label || entry.email}.`,
+        tone: 'success',
+      });
+    } catch (err) {
+      setAccessError(
+        toFriendlyErrorMessage(
+          err,
+          'Could not update space permission. Run migration 0007_private_spaces.sql first.',
+        ),
+      );
+    } finally {
+      setTogglingSpaceEmail(null);
+    }
+  };
+
   const handleClearOffline = async () => {
     const ok = await confirm({
       title: 'Clear saved offline copies?',
@@ -411,7 +465,8 @@ export function SettingsPage() {
       destructive: true,
     });
     if (!ok) return;
-    await clearOfflineCache();
+    await clearOfflineCache(user?.id);
+    await refreshPinnedIds();
     setPinnedDocs([]);
     toast({ message: 'Offline copies cleared.', tone: 'info' });
   };
@@ -467,19 +522,25 @@ export function SettingsPage() {
       subtitle: `${themeLabel} · ${fontLabel} · ${textSizeLabel}`,
       icon: Palette,
     },
-    ...(isAdmin
-      ? [
-          {
-            id: 'family' as const,
-            title: 'Family & Alerts',
-            subtitle: `${allowedEmails.length > 0 ? `${allowedEmails.length} allowed` : 'Manage access'} · ${
-              pushEnabled ? 'Alerts On' : 'Alerts Off'
-            }`,
-            icon: Users,
-            badge: pendingRequests.length,
-          },
-        ]
-      : []),
+    {
+      id: 'family',
+      title: 'Spaces & Family',
+      subtitle: isAdmin
+        ? `${allowedEmails.length > 0 ? `${allowedEmails.length} allowed` : 'Manage access'} · ${
+            spacesSupported ? `${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'}` : 'Private spaces'
+          }`
+        : spacesSupported
+          ? `${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'} you can access`
+          : 'Private family spaces',
+      icon: Users,
+      badge: isAdmin ? pendingRequests.length : 0,
+    },
+    {
+      id: 'security',
+      title: 'Security & Lock',
+      subtitle: `AES-256 offline · ${pinnedDocs.length} saved`,
+      icon: Lock,
+    },
     {
       id: 'ai',
       title: 'Auto-Fill with AI',
@@ -514,10 +575,73 @@ export function SettingsPage() {
       return <AppearanceSection />;
     }
 
-    if (section === 'family' && isAdmin) {
+    if (section === 'security') {
+      return (
+        <SecurityOfflineCard
+          userId={user?.id ?? null}
+          pinnedDocs={pinnedDocs}
+          onPinnedChanged={() => {
+            void refreshPinnedIds();
+            void listPinnedDocs(user?.id).then(setPinnedDocs);
+          }}
+          onClearAllOffline={() => void handleClearOffline()}
+        />
+      );
+    }
+
+    if (section === 'family') {
+      const activeFamilyTab: FamilyTabId = isAdmin ? familyTab : 'spaces';
       return (
         <div className="space-y-4">
-          {showAdminSetupHint && (
+          {isAdmin && (
+            <div
+              role="tablist"
+              aria-label="Spaces and family tabs"
+              className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+            >
+              {(
+                [
+                  {
+                    id: 'members',
+                    label:
+                      pendingRequests.length > 0
+                        ? `Members (${pendingRequests.length})`
+                        : 'Members',
+                  },
+                  {
+                    id: 'spaces',
+                    label: spacesSupported ? `Private Spaces (${spaces.length})` : 'Private Spaces',
+                  },
+                  {
+                    id: 'alerts',
+                    label: pushEnabled ? 'Phone Alerts (On)' : 'Phone Alerts',
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = activeFamilyTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFamilyTab(tab.id)}
+                    className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-white text-teal-800 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeFamilyTab === 'spaces' && <SpacesManagerCard />}
+
+          {activeFamilyTab === 'members' && isAdmin && showAdminSetupHint && (
             <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-1.5 text-xs text-amber-900">
               <div className="flex items-center gap-2 font-semibold text-sm">
                 <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -535,6 +659,7 @@ export function SettingsPage() {
           )}
 
           {/* Admin-Only Family Access Manager */}
+          {activeFamilyTab === 'members' && isAdmin && (
           <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -698,29 +823,53 @@ export function SettingsPage() {
                           <div className="text-xs text-slate-500 truncate">{entry.email}</div>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        disabled={disableRemove}
-                        onClick={() => void handleRemoveFamilyEmail(entry)}
-                        className="min-h-10 px-3 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
-                        title={
-                          isSelf
-                            ? 'You cannot remove yourself'
-                            : isLastAdmin
-                              ? 'Keep at least one admin'
-                              : `Remove ${entry.email}`
-                        }
-                      >
-                        Remove
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
+                        {entry.role !== 'admin' && spacesSupported && (
+                          <button
+                            type="button"
+                            disabled={togglingSpaceEmail === entry.email}
+                            onClick={() => void handleToggleCanCreateSpace(entry)}
+                            aria-pressed={Boolean(entry.can_create_space)}
+                            className={`min-h-10 px-2.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
+                              entry.can_create_space
+                                ? 'border-teal-300 bg-teal-50 text-teal-900'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                            title="Allow this person to create their own private space"
+                          >
+                            {togglingSpaceEmail === entry.email
+                              ? 'Saving…'
+                              : entry.can_create_space
+                                ? 'Own space: ON'
+                                : 'Own space: OFF'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={disableRemove}
+                          onClick={() => void handleRemoveFamilyEmail(entry)}
+                          className="min-h-10 px-3 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                          title={
+                            isSelf
+                              ? 'You cannot remove yourself'
+                              : isLastAdmin
+                                ? 'Keep at least one admin'
+                                : `Remove ${entry.email}`
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
           </section>
+          )}
 
           {/* Admin-Only PWA Push Notifications Card */}
+          {activeFamilyTab === 'alerts' && isAdmin && (
           <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5">
             <div className="flex items-start gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
@@ -825,6 +974,7 @@ export function SettingsPage() {
               </div>
             )}
           </section>
+          )}
         </div>
       );
     }
@@ -1245,18 +1395,41 @@ export function SettingsPage() {
     <div className="space-y-4">
       {/* Header */}
       {mobileSection ? (
-        <div className="flex items-center gap-3 lg:hidden">
-          <button
-            type="button"
-            onClick={() => openSection(null)}
-            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
-            aria-label="Back to Settings"
-          >
-            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold text-slate-900 truncate">{activeNavMeta.title}</h1>
-            <p className="text-xs text-slate-500 truncate">{activeNavMeta.subtitle}</p>
+        <div className="space-y-3 lg:hidden">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openSection(null)}
+              className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
+              aria-label="Back to Settings"
+            >
+              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold text-slate-900 truncate">{activeNavMeta.title}</h1>
+              <p className="text-xs text-slate-500 truncate">{activeNavMeta.subtitle}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = desktopSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openSection(item.id)}
+                  className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-white text-slate-700 border-slate-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{item.title}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : null}

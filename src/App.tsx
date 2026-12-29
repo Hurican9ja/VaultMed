@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { AppLockGate } from './components/AppLockGate';
 import { AppShell } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { ConfirmProvider } from './components/ConfirmDialog';
@@ -50,27 +51,29 @@ export function App() {
         <ToastProvider>
           <ConfirmProvider>
             <AuthGate>
-              <VaultCacheProvider>
-                <BrowserRouter>
-                  <AppShell>
-                    <Suspense fallback={<RouteFallback />}>
-                      <Routes>
-                        <Route path="/" element={<VaultHomePage />} />
-                        <Route path="/upload" element={<UploadPage />} />
-                        <Route path="/medicines" element={<MedicinesPage />} />
-                        <Route path="/documents/:id" element={<DocumentDetailPage />} />
-                        <Route path="/documents/:id/edit" element={<UploadPage />} />
-                        <Route path="/members" element={<MembersPage />} />
-                        <Route path="/members/:id" element={<MemberDetailPage />} />
-                        <Route path="/trash" element={<TrashPage />} />
-                        <Route path="/help" element={<HelpPage />} />
-                        <Route path="/settings" element={<SettingsPage />} />
-                        <Route path="*" element={<Navigate to="/" replace />} />
-                      </Routes>
-                    </Suspense>
-                  </AppShell>
-                </BrowserRouter>
-              </VaultCacheProvider>
+              <AppLockGate>
+                <VaultCacheProvider>
+                  <BrowserRouter>
+                    <AppShell>
+                      <Suspense fallback={<RouteFallback />}>
+                        <Routes>
+                          <Route path="/" element={<VaultHomePage />} />
+                          <Route path="/upload" element={<UploadPage />} />
+                          <Route path="/medicines" element={<MedicinesPage />} />
+                          <Route path="/documents/:id" element={<DocumentDetailPage />} />
+                          <Route path="/documents/:id/edit" element={<UploadPage />} />
+                          <Route path="/members" element={<MembersPage />} />
+                          <Route path="/members/:id" element={<MemberDetailPage />} />
+                          <Route path="/trash" element={<TrashPage />} />
+                          <Route path="/help" element={<HelpPage />} />
+                          <Route path="/settings" element={<SettingsPage />} />
+                          <Route path="*" element={<Navigate to="/" replace />} />
+                        </Routes>
+                      </Suspense>
+                    </AppShell>
+                  </BrowserRouter>
+                </VaultCacheProvider>
+              </AppLockGate>
             </AuthGate>
           </ConfirmProvider>
         </ToastProvider>

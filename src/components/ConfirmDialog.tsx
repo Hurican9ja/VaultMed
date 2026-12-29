@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useModalHistory } from '../lib/useAppBack';
 
 export interface ConfirmOptions {
   title: string;
@@ -63,6 +64,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [options, close]);
+
+  useModalHistory(Boolean(options), () => close(false));
 
   return (
     <ConfirmContext.Provider value={{ confirm }}>

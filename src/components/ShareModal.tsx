@@ -19,6 +19,7 @@ import {
   type ExpiringShareLink,
 } from '../lib/share';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { useModalHistory } from '../lib/useAppBack';
 import type { DocumentRecord } from '../lib/types';
 
 interface ShareModalProps {
@@ -71,6 +72,8 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
       });
     };
   }, [open, onClose]);
+
+  useModalHistory(open && docs.length > 0, onClose);
 
   if (!open || docs.length === 0) return null;
 

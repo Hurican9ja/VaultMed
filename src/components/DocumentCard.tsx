@@ -7,6 +7,7 @@ import {
   Check,
   ExternalLink,
   FileText,
+  Lock,
   MapPin,
   Pill,
   Share2,
@@ -138,6 +139,14 @@ export function DocumentCard({
               <span className="inline-flex items-center gap-1 tabular-nums">
                 <FileText className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 {fileCount} {fileCount === 1 ? 'file' : 'files'}
+              </span>
+            )}
+            {doc.shared_with_emails !== null && doc.shared_with_emails !== undefined && (
+              <span className="inline-flex items-center gap-1 text-teal-700 font-medium">
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                {doc.shared_with_emails.length === 0
+                  ? 'Private'
+                  : `Shared (${doc.shared_with_emails.length})`}
               </span>
             )}
           </div>

@@ -15,6 +15,7 @@ import { DocumentCard } from '../components/DocumentCard';
 import { useToast } from '../components/ToastProvider';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
+import { useAppBack } from '../lib/useAppBack';
 import { FOOD_NOTE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { formatDocDate } from '../lib/search';
 import { buildDoctorSummaryText } from '../lib/share';
@@ -25,6 +26,7 @@ import type { DocumentRecord, LabValue, MedicineRecord, SearchDocumentRow } from
 export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
+  const goBack = useAppBack('/members');
   const { members, medicines, recentDocs, isOffline } = useVaultCache();
   const member = members.find((m) => m.id === id) ?? null;
 
@@ -141,13 +143,14 @@ export function MemberDetailPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <Link
-            to="/members"
-            className="print:hidden shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
-            aria-label="Back to Family Profiles"
+          <button
+            type="button"
+            onClick={goBack}
+            className="print:hidden shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
-          </Link>
+          </button>
           <div>
             <div className="flex items-center gap-2">
               <User className="w-4 h-4 text-teal-700" aria-hidden="true" />

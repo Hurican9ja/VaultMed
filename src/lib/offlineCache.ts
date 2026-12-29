@@ -1,10 +1,23 @@
 import { del, get, set } from 'idb-keyval';
+import {
+  decryptBytesForUser,
+  decryptJsonForUser,
+  deleteUserCryptoKey,
+  encryptBytesForUser,
+  encryptJsonForUser,
+  isEncryptedPayload,
+  isWebCryptoAvailable,
+} from './offlineCrypto';
 import { getSignedFileUrl } from './storage';
 import type { DocFile, DocumentRecord, MedicineRecord, Member, SearchDocumentRow } from './types';
 
-const SNAPSHOT_KEY = 'vaultmed-offline-snapshot-v1';
-const PINNED_INDEX_KEY = 'vaultmed-pinned-index-v1';
-const PINNED_CACHE_NAME = 'vaultmed-pinned-docs-v1';
+const SNAPSHOT_KEY_PREFIX = 'vaultmed-offline-snapshot-v2:';
+const LEGACY_SNAPSHOT_KEY = 'vaultmed-offline-snapshot-v1';
+const PINNED_INDEX_PREFIX = 'vaultmed-pinned-index-v2:';
+const LEGACY_PINNED_INDEX_KEY = 'vaultmed-pinned-index-v1';
+const PINNED_CACHE_PREFIX = 'vaultmed-pinned-docs-v2:';
+const LEGACY_PINNED_CACHE_NAME = 'vaultmed-pinned-docs-v1';
+const ACTIVE_CACHE_OWNER_KEY = 'vaultmed_offline_owner_v1';
 
 export interface OfflineSnapshot {
   members: Member[];
@@ -19,52 +32,129 @@ export interface PinnedDocMeta {
   filePaths: string[];
   totalBytes: number;
   pinnedAt: string;
+  encrypted: boolean;
 }
 
-export async function saveOfflineSnapshot(snapshot: OfflineSnapshot): Promise<void> {
+function getActiveOwner(): string | null {
   try {
-    await set(SNAPSHOT_KEY, snapshot);
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
-}
-
-export async function loadOfflineSnapshot(): Promise<OfflineSnapshot | null> {
-  try {
-    return (await get<OfflineSnapshot>(SNAPSHOT_KEY)) ?? null;
+    return localStorage.getItem(ACTIVE_CACHE_OWNER_KEY);
   } catch {
     return null;
   }
 }
 
-async function getPinnedIndex(): Promise<Record<string, PinnedDocMeta>> {
+export function setOfflineCacheOwner(userId: string | null): void {
   try {
-    return (await get<Record<string, PinnedDocMeta>>(PINNED_INDEX_KEY)) ?? {};
+    if (userId) {
+      localStorage.setItem(ACTIVE_CACHE_OWNER_KEY, userId);
+    } else {
+      localStorage.removeItem(ACTIVE_CACHE_OWNER_KEY);
+    }
   } catch {
-    return {};
+    // ignore storage errors
   }
 }
 
-export async function listPinnedDocs(): Promise<PinnedDocMeta[]> {
-  const index = await getPinnedIndex();
-  return Object.values(index).sort((a, b) => b.pinnedAt.localeCompare(a.pinnedAt));
+function snapshotKey(userId: string): string {
+  return `${SNAPSHOT_KEY_PREFIX}${userId}`;
 }
 
-export async function isDocumentPinned(docId: string): Promise<boolean> {
-  const index = await getPinnedIndex();
-  return Boolean(index[docId]);
+function pinnedIndexKey(userId: string): string {
+  return `${PINNED_INDEX_PREFIX}${userId}`;
+}
+
+function pinnedCacheName(userId: string): string {
+  return `${PINNED_CACHE_PREFIX}${userId}`;
 }
 
 function cacheKeyForPath(storagePath: string): string {
   return `https://vaultmed.offline.local/${encodeURIComponent(storagePath)}`;
 }
 
-export async function pinDocumentOffline(doc: DocumentRecord): Promise<PinnedDocMeta> {
+/**
+ * Cleanly migrates away from any legacy plaintext v1 offline cache so
+ * unencrypted medical records never linger on disk.
+ */
+export async function purgeLegacyPlaintextCache(): Promise<void> {
+  await Promise.allSettled([del(LEGACY_SNAPSHOT_KEY), del(LEGACY_PINNED_INDEX_KEY)]);
+  if (typeof caches !== 'undefined') {
+    await caches.delete(LEGACY_PINNED_CACHE_NAME).catch(() => {});
+  }
+}
+
+export async function saveOfflineSnapshot(
+  userId: string,
+  snapshot: OfflineSnapshot,
+): Promise<void> {
+  if (!userId || !isWebCryptoAvailable()) return;
+  try {
+    const encrypted = await encryptJsonForUser(userId, snapshot);
+    await set(snapshotKey(userId), encrypted);
+    setOfflineCacheOwner(userId);
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export async function loadOfflineSnapshot(userId: string): Promise<OfflineSnapshot | null> {
+  if (!userId || !isWebCryptoAvailable()) return null;
+  try {
+    const raw = await get<string>(snapshotKey(userId));
+    if (!raw || typeof raw !== 'string') return null;
+    return await decryptJsonForUser<OfflineSnapshot>(userId, raw);
+  } catch {
+    return null;
+  }
+}
+
+async function getPinnedIndex(userId: string): Promise<Record<string, PinnedDocMeta>> {
+  if (!userId) return {};
+  try {
+    const raw = await get<string>(pinnedIndexKey(userId));
+    if (!raw || typeof raw !== 'string') return {};
+    const parsed = await decryptJsonForUser<Record<string, PinnedDocMeta>>(userId, raw);
+    return parsed ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function savePinnedIndex(userId: string, index: Record<string, PinnedDocMeta>): Promise<void> {
+  if (!userId || !isWebCryptoAvailable()) return;
+  const encrypted = await encryptJsonForUser(userId, index);
+  await set(pinnedIndexKey(userId), encrypted);
+}
+
+export async function listPinnedDocs(userId?: string | null): Promise<PinnedDocMeta[]> {
+  const owner = userId ?? getActiveOwner();
+  if (!owner) return [];
+  const index = await getPinnedIndex(owner);
+  return Object.values(index).sort((a, b) => b.pinnedAt.localeCompare(a.pinnedAt));
+}
+
+export async function isDocumentPinned(docId: string, userId?: string | null): Promise<boolean> {
+  const owner = userId ?? getActiveOwner();
+  if (!owner) return false;
+  const index = await getPinnedIndex(owner);
+  return Boolean(index[docId]);
+}
+
+export async function pinDocumentOffline(
+  doc: DocumentRecord,
+  userId?: string | null,
+): Promise<PinnedDocMeta> {
+  const owner = userId ?? getActiveOwner();
+  if (!owner) {
+    throw new Error('Sign in once online before saving offline copies.');
+  }
   if (typeof caches === 'undefined') {
     throw new Error('Offline file caching is not supported in this browser.');
   }
+  if (!isWebCryptoAvailable()) {
+    throw new Error('Secure offline encryption is not supported in this browser.');
+  }
 
-  const cache = await caches.open(PINNED_CACHE_NAME);
+  const cache = await caches.open(pinnedCacheName(owner));
   const files: DocFile[] = doc.files ?? [];
   const savedPaths: string[] = [];
   let totalBytes = 0;
@@ -73,15 +163,20 @@ export async function pinDocumentOffline(doc: DocumentRecord): Promise<PinnedDoc
     const signedUrl = await getSignedFileUrl(file.path);
     const res = await fetch(signedUrl);
     if (!res.ok) {
-      throw new Error(`Could not cache "${file.original_name}" (${res.status}).`);
+      throw new Error(`Could not save "${file.original_name}" (${res.status}).`);
     }
-    const blob = await res.blob();
-    const response = new Response(blob, {
-      headers: { 'Content-Type': file.mime_type || blob.type || 'application/octet-stream' },
+    const plainBuffer = await res.arrayBuffer();
+    const encryptedBytes = await encryptBytesForUser(owner, plainBuffer);
+    // Store strictly as unreadable encrypted octet-stream with original MIME in metadata only
+    const response = new Response(encryptedBytes, {
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-VaultMed-Mime': file.mime_type || 'application/octet-stream',
+      },
     });
     await cache.put(cacheKeyForPath(file.path), response);
     savedPaths.push(file.path);
-    totalBytes += blob.size;
+    totalBytes += plainBuffer.byteLength;
   }
 
   const meta: PinnedDocMeta = {
@@ -90,44 +185,90 @@ export async function pinDocumentOffline(doc: DocumentRecord): Promise<PinnedDoc
     filePaths: savedPaths,
     totalBytes,
     pinnedAt: new Date().toISOString(),
+    encrypted: true,
   };
 
-  const index = await getPinnedIndex();
+  const index = await getPinnedIndex(owner);
   index[doc.id] = meta;
-  await set(PINNED_INDEX_KEY, index);
+  await savePinnedIndex(owner, index);
+  setOfflineCacheOwner(owner);
   return meta;
 }
 
-export async function unpinDocumentOffline(docId: string): Promise<void> {
-  const index = await getPinnedIndex();
+export async function unpinDocumentOffline(
+  docId: string,
+  userId?: string | null,
+): Promise<void> {
+  const owner = userId ?? getActiveOwner();
+  if (!owner) return;
+  const index = await getPinnedIndex(owner);
   const entry = index[docId];
   if (!entry) return;
 
   if (typeof caches !== 'undefined') {
-    const cache = await caches.open(PINNED_CACHE_NAME);
+    const cache = await caches.open(pinnedCacheName(owner));
     await Promise.all(entry.filePaths.map((p) => cache.delete(cacheKeyForPath(p))));
   }
 
   delete index[docId];
-  await set(PINNED_INDEX_KEY, index);
+  await savePinnedIndex(owner, index);
 }
 
-export async function getOfflineFileBlobUrl(storagePath: string): Promise<string | null> {
-  if (typeof caches === 'undefined') return null;
+export async function getOfflineFileBlobUrl(
+  storagePath: string,
+  userId?: string | null,
+): Promise<string | null> {
+  const owner = userId ?? getActiveOwner();
+  if (!owner || typeof caches === 'undefined') return null;
   try {
-    const cache = await caches.open(PINNED_CACHE_NAME);
+    const cache = await caches.open(pinnedCacheName(owner));
     const match = await cache.match(cacheKeyForPath(storagePath));
     if (!match) return null;
-    const blob = await match.blob();
+    const rawBuffer = await match.arrayBuffer();
+    const rawBytes = new Uint8Array(rawBuffer);
+    if (!isEncryptedPayload(rawBytes)) return null;
+    const plainBytes = await decryptBytesForUser(owner, rawBytes);
+    const originalMime = match.headers.get('X-VaultMed-Mime') || 'application/octet-stream';
+    const blob = new Blob([plainBytes], { type: originalMime });
     return URL.createObjectURL(blob);
   } catch {
     return null;
   }
 }
 
-export async function clearOfflineCache(): Promise<void> {
-  await Promise.all([del(SNAPSHOT_KEY), del(PINNED_INDEX_KEY)]);
-  if (typeof caches !== 'undefined') {
-    await caches.delete(PINNED_CACHE_NAME);
+/**
+ * Permanently wipes encrypted offline records, pinned files, AND the
+ * non-extractable decryption key for a user (used on Sign Out, access
+ * revocation, user switch, or manual clear).
+ */
+export async function clearOfflineCache(userId?: string | null): Promise<void> {
+  const targets = new Set<string>();
+  const activeOwner = getActiveOwner();
+  if (userId) targets.add(userId);
+  if (activeOwner) targets.add(activeOwner);
+
+  await purgeLegacyPlaintextCache();
+
+  for (const id of targets) {
+    await Promise.allSettled([
+      del(snapshotKey(id)),
+      del(pinnedIndexKey(id)),
+      deleteUserCryptoKey(id),
+    ]);
+    if (typeof caches !== 'undefined') {
+      await caches.delete(pinnedCacheName(id)).catch(() => {});
+    }
   }
+
+  // Also remove any leftover VaultMed pinned caches belonging to other accounts
+  if (!userId && typeof caches !== 'undefined') {
+    const keys = await caches.keys().catch(() => []);
+    await Promise.allSettled(
+      keys
+        .filter((k) => k.startsWith(PINNED_CACHE_PREFIX))
+        .map((k) => caches.delete(k)),
+    );
+  }
+
+  setOfflineCacheOwner(null);
 }

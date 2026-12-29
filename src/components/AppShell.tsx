@@ -49,8 +49,19 @@ function getInitials(name: string): string {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const { isOffline, members, trashCount, trashSupported, pendingRequestCount } = useVaultCache();
+  const { user, canCreateSpace } = useAuth();
+  const {
+    isOffline,
+    members,
+    spaces,
+    spacesSupported,
+    activeSpaceId,
+    setActiveSpaceId,
+    trashCount,
+    trashSupported,
+    pendingRequestCount,
+  } = useVaultCache();
+  const showSpaceSwitcher = spacesSupported && (spaces.length > 1 || (canCreateSpace && spaces.length > 0));
   const [theme, setThemeState] = useState<ThemeMode>(() => getSavedTheme());
   const [textSize, setTextSizeState] = useState<TextSizeMode>(() => getSavedTextSize());
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -136,6 +147,36 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
             <span>Add Report</span>
           </Link>
+
+          {showSpaceSwitcher && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  Space
+                </span>
+                {canCreateSpace && (
+                  <Link
+                    to="/settings?section=family"
+                    className="text-[10px] font-semibold text-teal-700 hover:underline"
+                  >
+                    Manage
+                  </Link>
+                )}
+              </div>
+              <select
+                aria-label="Switch space"
+                value={activeSpaceId ?? ''}
+                onChange={(e) => setActiveSpaceId(e.target.value)}
+                className="w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
+              >
+                {spaces.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.is_default ? s.name : `🔒 ${s.name}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <nav className="space-y-1" aria-label="Main navigation">
             {desktopNavItems.map(({ to, label, icon: Icon, end, badge }) => (
@@ -351,7 +392,30 @@ export function AppShell({ children }: { children: ReactNode }) {
         {isOffline && (
           <div className="print:hidden bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-center gap-2 text-xs font-medium text-amber-900">
             <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>No internet — showing saved records on this phone.</span>
+            <span>Offline — showing encrypted records saved on this device.</span>
+          </div>
+        )}
+
+        {/* Mobile Space Switcher (only shown when user has multiple spaces) */}
+        {showSpaceSwitcher && spaces.length > 1 && (
+          <div className="md:hidden print:hidden px-4 pt-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            {spaces.map((s) => {
+              const active = s.id === activeSpaceId;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveSpaceId(s.id)}
+                  className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-white text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {s.is_default ? s.name : `🔒 ${s.name}`}
+                </button>
+              );
+            })}
           </div>
         )}
 

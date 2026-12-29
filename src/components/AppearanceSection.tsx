@@ -57,6 +57,9 @@ const FONTS_PAGE_SIZE = 12;
 export function AppearanceSection() {
   const toast = useToast();
 
+  // Active sub-tab so users never have to scroll past 43 themes to reach Fonts
+  const [subTab, setSubTab] = useState<'themes' | 'fonts' | 'text'>('themes');
+
   // Text size state
   const [textSize, setTextSizeState] = useState<TextSizeMode>(() => getSavedTextSize());
 
@@ -187,8 +190,53 @@ export function AppearanceSection() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      {/* Clean 3-tab switcher: Themes | Fonts | Text Size */}
+      <div
+        role="tablist"
+        aria-label="Appearance sections"
+        className="grid grid-cols-3 rounded-2xl border border-slate-200 bg-slate-100 p-1 gap-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'themes'}
+          onClick={() => setSubTab('themes')}
+          className={`min-h-10 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+            subTab === 'themes' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+          Themes (43)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'fonts'}
+          onClick={() => setSubTab('fonts')}
+          className={`min-h-10 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+            subTab === 'fonts' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          <Type className="w-3.5 h-3.5" aria-hidden="true" />
+          Fonts (54)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'text'}
+          onClick={() => setSubTab('text')}
+          className={`min-h-10 px-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+            subTab === 'text' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          <span className="font-bold">A+</span>
+          Text Size
+        </button>
+      </div>
+
       {/* 1. Text Size (Per Device) */}
+      {subTab === 'text' && (
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
@@ -222,8 +270,10 @@ export function AppearanceSection() {
           </button>
         </div>
       </section>
+      )}
 
       {/* 2. Themes (43 Built-In Color Palettes) */}
+      {subTab === 'themes' && (
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -370,8 +420,10 @@ export function AppearanceSection() {
           </div>
         )}
       </section>
+      )}
 
       {/* 3. Google Fonts Browser & Applier */}
+      {subTab === 'fonts' && (
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -529,6 +581,7 @@ export function AppearanceSection() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

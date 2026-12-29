@@ -13,13 +13,16 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { getOfflineFileBlobUrl } from '../lib/offlineCache';
 import { formatBytes } from '../lib/search';
 import { getSignedFileUrl } from '../lib/storage';
+import { useModalHistory } from '../lib/useAppBack';
 import type { DocFile } from '../lib/types';
 
 export function DocumentViewer({ files }: { files: DocFile[] }) {
+  const { user } = useAuth();
   const [activeIndex, setActiveIndex] = useState(0);
   const [viewUrl, setViewUrl] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -49,6 +52,8 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fullscreen, files.length]);
 
+  useModalHistory(fullscreen, () => setFullscreen(false));
+
   useEffect(() => {
     if (!activeFile) {
       setViewUrl(null);
@@ -61,8 +66,8 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
     setError(null);
 
     const resolveUrl = async () => {
-      // 1. Prefer local pinned offline copy for instant zero-latency / hospital access
-      const offlineUrl = await getOfflineFileBlobUrl(activeFile.path);
+      // 1. Prefer local encrypted offline copy for instant zero-latency / hospital access
+      const offlineUrl = await getOfflineFileBlobUrl(activeFile.path, user?.id);
       if (offlineUrl) {
         createdBlobUrl = offlineUrl;
         return offlineUrl;
@@ -98,13 +103,13 @@ export function DocumentViewer({ files }: { files: DocFile[] }) {
       cancelled = true;
       if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     };
-  }, [activeFile, activeIndex, files]);
+  }, [activeFile, activeIndex, files, user?.id]);
 
   const handleDownload = async () => {
     if (!activeFile) return;
     setDownloading(true);
     try {
-      const offlineUrl = await getOfflineFileBlobUrl(activeFile.path);
+      const offlineUrl = await getOfflineFileBlobUrl(activeFile.path, user?.id);
       const url = offlineUrl ?? (await getSignedFileUrl(activeFile.path, activeFile.original_name));
       const a = document.createElement('a');
       a.href = url;

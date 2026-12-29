@@ -43,6 +43,7 @@ export interface Member {
   conditions: string[];
   notes: string | null;
   created_by: string | null;
+  space_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -69,6 +70,10 @@ export interface DocumentRecord {
   file_hashes?: string[];
   /* Phase 4 soft-delete trash */
   deleted_at?: string | null;
+  /* Phase 8 private spaces & per-document sharing */
+  space_id?: string | null;
+  shared_with_emails?: string[] | null;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -132,6 +137,7 @@ export interface MedicineRecord {
   source_doc_id: string | null;
   notes: string | null;
   deleted_at?: string | null;
+  space_id?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -143,7 +149,31 @@ export interface AllowedEmailEntry {
   email: string;
   label: string | null;
   role: AllowedEmailRole;
+  can_create_space?: boolean;
   created_at: string;
+}
+
+export interface SpaceRecord {
+  id: string;
+  name: string;
+  owner_id: string | null;
+  owner_email: string;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SpaceMemberRecord {
+  space_id: string;
+  email: string;
+  role: 'owner' | 'editor' | 'viewer';
+  added_by: string | null;
+  created_at: string;
+}
+
+export interface FamilyDirectoryEntry {
+  email: string;
+  label: string | null;
 }
 
 export type AccessRequestStatus = 'pending' | 'approved' | 'declined';

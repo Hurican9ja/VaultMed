@@ -1,0 +1,151 @@
+import { supabase } from './supabase';
+import type { FamilyDirectoryEntry, SpaceMemberRecord, SpaceRecord } from './types';
+
+export function isMissingSpacesError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as { code?: unknown; message?: unknown };
+  const code = String(rec.code ?? '');
+  const msg = String(rec.message ?? '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === '42703' ||
+    code === 'PGRST204' ||
+    code === 'PGRST205' ||
+    msg.includes('spaces') ||
+    msg.includes('space_id') ||
+    msg.includes('can_create_space') ||
+    msg.includes('shared_with_emails')
+  );
+}
+
+export async function fetchAccessibleSpaces(): Promise<{
+  spaces: SpaceRecord[];
+  supported: boolean;
+}> {
+  const { data, error } = await supabase
+    .from('spaces')
+    .select('*')
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    if (isMissingSpacesError(error)) {
+      return { spaces: [], supported: false };
+    }
+    throw error;
+  }
+
+  return { spaces: (data ?? []) as SpaceRecord[], supported: true };
+}
+
+export async function createPrivateSpace(params: {
+  name: string;
+  ownerId: string;
+  ownerEmail: string;
+}): Promise<SpaceRecord> {
+  const cleanName = params.name.trim().slice(0, 80);
+  if (!cleanName) throw new Error('Enter a name for your space.');
+
+  const { data, error } = await supabase
+    .from('spaces')
+    .insert({
+      name: cleanName,
+      owner_id: params.ownerId,
+      owner_email: params.ownerEmail.trim().toLowerCase(),
+      is_default: false,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    if (isMissingSpacesError(error)) {
+      throw new Error(
+        'Run supabase/migrations/0007_private_spaces.sql in Supabase SQL Editor to turn on private spaces.',
+      );
+    }
+    throw error;
+  }
+  return data as SpaceRecord;
+}
+
+export async function renameSpace(spaceId: string, name: string): Promise<void> {
+  const cleanName = name.trim().slice(0, 80);
+  if (!cleanName) throw new Error('Enter a space name.');
+  const { error } = await supabase.from('spaces').update({ name: cleanName }).eq('id', spaceId);
+  if (error) throw error;
+}
+
+export async function deleteSpace(spaceId: string): Promise<void> {
+  const { error } = await supabase.from('spaces').delete().eq('id', spaceId);
+  if (error) throw error;
+}
+
+export async function fetchSpaceMembers(spaceId: string): Promise<SpaceMemberRecord[]> {
+  const { data, error } = await supabase
+    .from('space_members')
+    .select('*')
+    .eq('space_id', spaceId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as SpaceMemberRecord[];
+}
+
+export async function addSpaceMember(params: {
+  spaceId: string;
+  email: string;
+  role: 'editor' | 'viewer';
+  addedBy: string;
+}): Promise<void> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const { error } = await supabase.from('space_members').upsert(
+    {
+      space_id: params.spaceId,
+      email: cleanEmail,
+      role: params.role,
+      added_by: params.addedBy,
+    },
+    { onConflict: 'space_id,email' },
+  );
+  if (error) throw error;
+}
+
+export async function removeSpaceMember(spaceId: string, email: string): Promise<void> {
+  const { error } = await supabase
+    .from('space_members')
+    .delete()
+    .eq('space_id', spaceId)
+    .eq('email', email.trim().toLowerCase());
+  if (error) throw error;
+}
+
+export async function fetchFamilyDirectory(): Promise<FamilyDirectoryEntry[]> {
+  const { data, error } = await supabase.rpc('list_family_directory');
+  if (error) return [];
+  return (data ?? []) as FamilyDirectoryEntry[];
+}
+
+export async function setAccountCanCreateSpace(
+  email: string,
+  canCreateSpace: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from('allowed_emails')
+    .update({ can_create_space: canCreateSpace })
+    .eq('email', email.trim().toLowerCase());
+  if (error) throw error;
+}
+
+export async function updateDocumentSharing(
+  docId: string,
+  sharedWithEmails: string[] | null,
+): Promise<void> {
+  const normalized =
+    sharedWithEmails === null
+      ? null
+      : Array.from(new Set(sharedWithEmails.map((e) => e.trim().toLowerCase()).filter(Boolean)));
+  const { error } = await supabase
+    .from('documents')
+    .update({ shared_with_emails: normalized })
+    .eq('id', docId);
+  if (error) throw error;
+}

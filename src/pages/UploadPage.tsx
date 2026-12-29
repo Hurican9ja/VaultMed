@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -41,8 +41,10 @@ import {
 import { compressImageIfNeeded, rotateImageFile90 } from '../lib/imageCompress';
 import { matchMemberFromName } from '../lib/memberMatch';
 import { formatDocDate } from '../lib/search';
+import { fetchFamilyDirectory } from '../lib/spaces';
 import { consumeSharedPayload } from '../lib/shareTarget';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { useAppBack } from '../lib/useAppBack';
 import {
   computeFileSha256,
   generateUuid,
@@ -56,6 +58,7 @@ import type {
   DocFile,
   DocType,
   DocumentRecord,
+  FamilyDirectoryEntry,
   LabValue,
   MedicineTag,
   Member,
@@ -102,7 +105,9 @@ function isMissingColumnError(err: unknown): boolean {
     msg.includes('lab_values') ||
     msg.includes('follow_up_date') ||
     msg.includes('ai_summary') ||
-    msg.includes('file_hashes')
+    msg.includes('file_hashes') ||
+    msg.includes('space_id') ||
+    msg.includes('shared_with_emails')
   );
 }
 
@@ -135,14 +140,28 @@ export function UploadPage() {
   const { id: editDocId } = useParams<{ id: string }>();
   const isEdit = Boolean(editDocId);
   const navigate = useNavigate();
+  const goBack = useAppBack(isEdit && editDocId ? `/documents/${editDocId}` : '/');
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const {
     members: cachedMembers,
     recentDocs,
+    activeSpace,
+    activeSpaceId,
+    spacesSupported,
     upsertMemberLocal,
     invalidateDocuments,
   } = useVaultCache();
+
+  // Per-document privacy & sharing state (Google Family style)
+  const [shareMode, setShareMode] = useState<'space' | 'private' | 'selected'>('space');
+  const [selectedShareEmails, setSelectedShareEmails] = useState<string[]>([]);
+  const [familyDirectory, setFamilyDirectory] = useState<FamilyDirectoryEntry[]>([]);
+
+  useEffect(() => {
+    if (!spacesSupported) return;
+    void fetchFamilyDirectory().then(setFamilyDirectory);
+  }, [spacesSupported]);
 
   const [mode, setMode] = useState<'single' | 'batch'>('single');
   const [members, setMembers] = useState<Member[]>(cachedMembers);
@@ -542,6 +561,16 @@ export function UploadPage() {
       setFollowUpDate(doc.follow_up_date ?? '');
       setAiSummary(doc.ai_summary ?? '');
       setFileHashes(doc.file_hashes ?? []);
+      if (doc.shared_with_emails === null || doc.shared_with_emails === undefined) {
+        setShareMode('space');
+        setSelectedShareEmails([]);
+      } else if (doc.shared_with_emails.length === 0) {
+        setShareMode('private');
+        setSelectedShareEmails([]);
+      } else {
+        setShareMode('selected');
+        setSelectedShareEmails(doc.shared_with_emails);
+      }
 
       const existingItems: StagedUploadFile[] = [];
       for (const f of (doc.files ?? []) as DocFile[]) {
@@ -760,6 +789,17 @@ export function UploadPage() {
         follow_up_date: parsed.data.follow_up_date ?? null,
         ai_summary: parsed.data.ai_summary ?? null,
         file_hashes: fileHashes,
+        ...(spacesSupported
+          ? {
+              ...(!isEdit && activeSpaceId ? { space_id: activeSpaceId } : {}),
+              shared_with_emails:
+                shareMode === 'space'
+                  ? null
+                  : shareMode === 'private'
+                    ? []
+                    : selectedShareEmails,
+            }
+          : {}),
       };
 
       try {
@@ -837,6 +877,7 @@ export function UploadPage() {
           follow_up_date: draft.followUpDate || null,
           ai_summary: draft.aiSummary || null,
           file_hashes: draft.hash ? [draft.hash] : [],
+          ...(spacesSupported && activeSpaceId ? { space_id: activeSpaceId } : {}),
         };
         try {
           await saveDocumentWithFallback(docId, false, basePayload, enrichmentPayload);
@@ -898,13 +939,14 @@ export function UploadPage() {
     <div className="space-y-5 pb-20 md:pb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            to={isEdit && editDocId ? `/documents/${editDocId}` : '/'}
-            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
+          <button
+            type="button"
+            onClick={goBack}
+            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
-          </Link>
+          </button>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
               {isEdit ? 'Edit Report' : 'Add a Report'}
@@ -1539,6 +1581,88 @@ export function UploadPage() {
                         </button>
                       </span>
                     ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Who can see this? (Spaces & Per-Document Privacy) */}
+            {spacesSupported && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-800">
+                    Who can see this report?
+                  </span>
+                  {activeSpace && (
+                    <span className="text-[11px] font-medium text-teal-700">
+                      {activeSpace.is_default ? activeSpace.name : `🔒 ${activeSpace.name}`}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShareMode('space')}
+                    className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                      shareMode === 'space'
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Everyone in {activeSpace?.name || 'Space'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShareMode('private')}
+                    className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                      shareMode === 'private'
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Only me (Private)
+                  </button>
+                  {familyDirectory.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShareMode('selected')}
+                      className={`min-h-9 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                        shareMode === 'selected'
+                          ? 'bg-teal-700 text-white border-teal-700'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      Choose people…
+                    </button>
+                  )}
+                </div>
+                {shareMode === 'selected' && familyDirectory.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {familyDirectory.map((person) => {
+                      const clean = person.email.toLowerCase();
+                      const checked = selectedShareEmails.includes(clean);
+                      return (
+                        <button
+                          key={clean}
+                          type="button"
+                          onClick={() =>
+                            setSelectedShareEmails((prev) =>
+                              checked ? prev.filter((e) => e !== clean) : [...prev, clean],
+                            )
+                          }
+                          className={`min-h-9 px-3 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-teal-50 border-teal-700 text-teal-900'
+                              : 'bg-white border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {checked ? '✓ ' : ''}
+                          {person.label && person.label.toLowerCase() !== 'family'
+                            ? person.label
+                            : person.email}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

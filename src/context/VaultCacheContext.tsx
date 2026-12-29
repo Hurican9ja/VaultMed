@@ -3,21 +3,47 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { fetchPendingAccessRequests } from '../lib/accessRequests';
-import { loadOfflineSnapshot, saveOfflineSnapshot } from '../lib/offlineCache';
+import {
+  listPinnedDocs,
+  loadOfflineSnapshot,
+  purgeLegacyPlaintextCache,
+  saveOfflineSnapshot,
+} from '../lib/offlineCache';
+import { fetchAccessibleSpaces } from '../lib/spaces';
 import { supabase } from '../lib/supabase';
 import { isMissingDeletedAtError } from '../lib/trash';
-import type { DocumentRecord, MedicineRecord, Member, SearchDocumentRow } from '../lib/types';
+import type {
+  DocumentRecord,
+  MedicineRecord,
+  Member,
+  SearchDocumentRow,
+  SpaceRecord,
+} from '../lib/types';
 import { useAuth } from './AuthContext';
+
+const ACTIVE_SPACE_KEY = 'vaultmed_active_space_v1';
 
 interface VaultCacheContextValue {
   members: Member[];
   medicines: MedicineRecord[];
   recentDocs: SearchDocumentRow[];
+  allMembers: Member[];
+  allMedicines: MedicineRecord[];
+  allRecentDocs: SearchDocumentRow[];
+  spaces: SpaceRecord[];
+  spacesSupported: boolean;
+  activeSpaceId: string | null;
+  activeSpace: SpaceRecord | null;
+  setActiveSpaceId: (spaceId: string) => void;
+  refreshSpaces: () => Promise<SpaceRecord[]>;
+  pinnedDocIds: Set<string>;
+  refreshPinnedIds: () => Promise<void>;
   loadingMembers: boolean;
   loadingMedicines: boolean;
   medicinesTableMissing: boolean;
@@ -54,11 +80,28 @@ function attachMemberInfo(docs: DocumentRecord[], members: Member[]): SearchDocu
   });
 }
 
+function readSavedSpaceId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_SPACE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function VaultCacheProvider({ children }: { children: ReactNode }) {
-  const { isAdmin } = useAuth();
-  const [members, setMembers] = useState<Member[]>([]);
-  const [medicines, setMedicines] = useState<MedicineRecord[]>([]);
-  const [recentDocs, setRecentDocs] = useState<SearchDocumentRow[]>([]);
+  const { isAdmin, user } = useAuth();
+  const userId = user?.id ?? null;
+
+  const [allMembers, setAllMembers] = useState<Member[]>([]);
+  const [allMedicines, setAllMedicines] = useState<MedicineRecord[]>([]);
+  const [allRecentDocs, setAllRecentDocs] = useState<SearchDocumentRow[]>([]);
+  const [spaces, setSpaces] = useState<SpaceRecord[]>([]);
+  const [spacesSupported, setSpacesSupported] = useState(true);
+  const [activeSpaceIdState, setActiveSpaceIdState] = useState<string | null>(() =>
+    readSavedSpaceId(),
+  );
+  const [pinnedDocIds, setPinnedDocIds] = useState<Set<string>>(() => new Set());
+
   const [loadingMembers, setLoadingMembers] = useState(true);
   const [loadingMedicines, setLoadingMedicines] = useState(true);
   const [medicinesTableMissing, setMedicinesTableMissing] = useState(false);
@@ -71,27 +114,100 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
   const [trashSupported, setTrashSupported] = useState(true);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
 
-  const membersRef = useRef<Member[]>(members);
-  const medicinesRef = useRef<MedicineRecord[]>(medicines);
-  const recentDocsRef = useRef<SearchDocumentRow[]>(recentDocs);
+  const membersRef = useRef<Member[]>(allMembers);
+  const medicinesRef = useRef<MedicineRecord[]>(allMedicines);
+  const recentDocsRef = useRef<SearchDocumentRow[]>(allRecentDocs);
 
-  membersRef.current = members;
-  medicinesRef.current = medicines;
-  recentDocsRef.current = recentDocs;
+  membersRef.current = allMembers;
+  medicinesRef.current = allMedicines;
+  recentDocsRef.current = allRecentDocs;
+
+  const setActiveSpaceId = useCallback((spaceId: string) => {
+    setActiveSpaceIdState(spaceId);
+    try {
+      localStorage.setItem(ACTIVE_SPACE_KEY, spaceId);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const activeSpace = useMemo(() => {
+    if (!spacesSupported || spaces.length === 0) return null;
+    return (
+      spaces.find((s) => s.id === activeSpaceIdState) ??
+      spaces.find((s) => s.is_default) ??
+      spaces[0] ??
+      null
+    );
+  }, [spaces, spacesSupported, activeSpaceIdState]);
+
+  const activeSpaceId = activeSpace?.id ?? null;
+
+  // Scope visible members, medicines, and recent docs strictly to active space when enabled
+  const members = useMemo(() => {
+    if (!spacesSupported || !activeSpace) return allMembers;
+    return allMembers.filter((m) =>
+      activeSpace.is_default ? !m.space_id || m.space_id === activeSpace.id : m.space_id === activeSpace.id,
+    );
+  }, [allMembers, spacesSupported, activeSpace]);
+
+  const medicines = useMemo(() => {
+    if (!spacesSupported || !activeSpace) return allMedicines;
+    return allMedicines.filter((m) =>
+      activeSpace.is_default ? !m.space_id || m.space_id === activeSpace.id : m.space_id === activeSpace.id,
+    );
+  }, [allMedicines, spacesSupported, activeSpace]);
+
+  const recentDocs = useMemo(() => {
+    if (!spacesSupported || !activeSpace) return allRecentDocs;
+    return allRecentDocs.filter((d) =>
+      activeSpace.is_default ? !d.space_id || d.space_id === activeSpace.id : d.space_id === activeSpace.id,
+    );
+  }, [allRecentDocs, spacesSupported, activeSpace]);
 
   const persistSnapshot = useCallback(
     (m: Member[], med: MedicineRecord[], docs: SearchDocumentRow[]) => {
       const updatedAt = new Date().toISOString();
       setLastSyncedAt(updatedAt);
-      void saveOfflineSnapshot({
+      if (!userId) return;
+      void saveOfflineSnapshot(userId, {
         members: m,
         medicines: med,
-        documents: docs.slice(0, 40),
+        documents: docs.slice(0, 60),
         updatedAt,
       });
     },
-    [],
+    [userId],
   );
+
+  const refreshPinnedIds = useCallback(async () => {
+    const pinned = await listPinnedDocs(userId);
+    setPinnedDocIds(new Set(pinned.map((p) => p.docId)));
+  }, [userId]);
+
+  const refreshSpaces = useCallback(async (): Promise<SpaceRecord[]> => {
+    try {
+      const res = await fetchAccessibleSpaces();
+      setSpacesSupported(res.supported);
+      setSpaces(res.spaces);
+      if (res.supported && res.spaces.length > 0) {
+        setActiveSpaceIdState((current) => {
+          const valid = res.spaces.some((s) => s.id === current);
+          if (valid) return current;
+          const fallback = res.spaces.find((s) => s.is_default)?.id ?? res.spaces[0]!.id;
+          try {
+            localStorage.setItem(ACTIVE_SPACE_KEY, fallback);
+          } catch {
+            // ignore
+          }
+          return fallback;
+        });
+      }
+      return res.spaces;
+    } catch {
+      return [];
+    }
+  }, []);
 
   const refreshMembers = useCallback(async (): Promise<Member[]> => {
     const { data, error } = await supabase
@@ -100,7 +216,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
       .order('full_name', { ascending: true });
     if (error) throw error;
     const next = (data ?? []) as Member[];
-    setMembers(next);
+    setAllMembers(next);
     setLoadingMembers(false);
     persistSnapshot(next, medicinesRef.current, recentDocsRef.current);
     return next;
@@ -132,7 +248,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
     }
     setMedicinesTableMissing(false);
     const next = (res.data ?? []) as MedicineRecord[];
-    setMedicines(next);
+    setAllMedicines(next);
     setLoadingMedicines(false);
     persistSnapshot(membersRef.current, next, recentDocsRef.current);
     return next;
@@ -146,7 +262,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
         .is('deleted_at', null)
         .order('doc_date', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false })
-        .limit(40);
+        .limit(60);
 
       if (res.error && isMissingDeletedAtError(res.error)) {
         setTrashSupported(false);
@@ -155,7 +271,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
           .select('*')
           .order('doc_date', { ascending: false, nullsFirst: false })
           .order('created_at', { ascending: false })
-          .limit(40);
+          .limit(60);
       } else if (!res.error) {
         setTrashSupported(true);
       }
@@ -165,7 +281,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
         (res.data ?? []) as DocumentRecord[],
         knownMembers ?? membersRef.current,
       );
-      setRecentDocs(rows);
+      setAllRecentDocs(rows);
       persistSnapshot(knownMembers ?? membersRef.current, medicinesRef.current, rows);
       return rows;
     },
@@ -221,17 +337,24 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
   }, [isAdmin, refreshPendingRequests]);
 
   const refreshAll = useCallback(async () => {
-    const [mRes, medRes] = await Promise.allSettled([refreshMembers(), refreshMedicines()]);
+    await refreshSpaces();
+    const [mRes] = await Promise.allSettled([refreshMembers(), refreshMedicines()]);
     const loadedMembers = mRes.status === 'fulfilled' ? mRes.value : membersRef.current;
-    if (medRes.status === 'rejected') {
-      // handled gracefully via medicinesTableMissing or cached fallback
-    }
     await Promise.allSettled([
       refreshRecentDocs(loadedMembers),
       refreshTrashCount(),
       refreshPendingRequests(),
+      refreshPinnedIds(),
     ]);
-  }, [refreshMembers, refreshMedicines, refreshRecentDocs, refreshTrashCount, refreshPendingRequests]);
+  }, [
+    refreshSpaces,
+    refreshMembers,
+    refreshMedicines,
+    refreshRecentDocs,
+    refreshTrashCount,
+    refreshPendingRequests,
+    refreshPinnedIds,
+  ]);
 
   useEffect(() => {
     const onOnline = () => {
@@ -249,15 +372,26 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    loadOfflineSnapshot()
-      .then((snap) => {
-        if (!active || !snap) return;
-        setMembers(snap.members ?? []);
-        setMedicines(snap.medicines ?? []);
-        setRecentDocs(snap.documents ?? []);
-        setLastSyncedAt(snap.updatedAt);
-        setLoadingMembers(false);
-        setLoadingMedicines(false);
+    void purgeLegacyPlaintextCache();
+
+    if (!userId) {
+      setLoadingMembers(false);
+      setLoadingMedicines(false);
+      return;
+    }
+
+    Promise.all([loadOfflineSnapshot(userId), listPinnedDocs(userId)])
+      .then(([snap, pinned]) => {
+        if (!active) return;
+        setPinnedDocIds(new Set(pinned.map((p) => p.docId)));
+        if (snap) {
+          setAllMembers(snap.members ?? []);
+          setAllMedicines(snap.medicines ?? []);
+          setAllRecentDocs(snap.documents ?? []);
+          setLastSyncedAt(snap.updatedAt);
+          setLoadingMembers(false);
+          setLoadingMedicines(false);
+        }
       })
       .finally(() => {
         if (!active) return;
@@ -277,11 +411,11 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [refreshAll]);
+  }, [userId, refreshAll]);
 
   const upsertMemberLocal = useCallback(
     (member: Member) => {
-      setMembers((prev) => {
+      setAllMembers((prev) => {
         const exists = prev.some((m) => m.id === member.id);
         const next = exists
           ? prev.map((m) => (m.id === member.id ? member : m))
@@ -296,7 +430,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
 
   const removeMemberLocal = useCallback(
     (memberId: string) => {
-      setMembers((prev) => {
+      setAllMembers((prev) => {
         const next = prev.filter((m) => m.id !== memberId);
         persistSnapshot(next, medicinesRef.current, recentDocsRef.current);
         return next;
@@ -307,7 +441,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
 
   const upsertMedicineLocal = useCallback(
     (medicine: MedicineRecord) => {
-      setMedicines((prev) => {
+      setAllMedicines((prev) => {
         const exists = prev.some((m) => m.id === medicine.id);
         const next = exists
           ? prev.map((m) => (m.id === medicine.id ? medicine : m))
@@ -321,7 +455,7 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
 
   const removeMedicineLocal = useCallback(
     (medicineId: string) => {
-      setMedicines((prev) => {
+      setAllMedicines((prev) => {
         const next = prev.filter((m) => m.id !== medicineId);
         persistSnapshot(membersRef.current, next, recentDocsRef.current);
         return next;
@@ -335,8 +469,9 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
     if (navigator.onLine) {
       void refreshRecentDocs().catch(() => {});
       void refreshTrashCount();
+      void refreshPinnedIds();
     }
-  }, [refreshRecentDocs, refreshTrashCount]);
+  }, [refreshRecentDocs, refreshTrashCount, refreshPinnedIds]);
 
   return (
     <VaultCacheContext.Provider
@@ -344,6 +479,17 @@ export function VaultCacheProvider({ children }: { children: ReactNode }) {
         members,
         medicines,
         recentDocs,
+        allMembers,
+        allMedicines,
+        allRecentDocs,
+        spaces,
+        spacesSupported,
+        activeSpaceId,
+        activeSpace,
+        setActiveSpaceId,
+        refreshSpaces,
+        pinnedDocIds,
+        refreshPinnedIds,
         loadingMembers,
         loadingMedicines,
         medicinesTableMissing,

@@ -64,10 +64,16 @@ export function VaultHomePage() {
     members,
     medicines: cachedMedicines,
     recentDocs,
+    pinnedDocIds,
+    activeSpaceId,
+    activeSpace,
+    spacesSupported,
     isOffline,
     docsVersion,
     pendingRequestCount,
   } = useVaultCache();
+
+  const [offlineOnly, setOfflineOnly] = useState(false);
 
   // Multi-select & Share state
   const [selectMode, setSelectMode] = useState(false);
@@ -146,8 +152,24 @@ export function VaultHomePage() {
     )
       .then((res) => {
         if (cancelled) return;
-        setResults(res.documents);
-        setMatchedMeds(res.medicines);
+        const scopedDocs =
+          spacesSupported && activeSpace
+            ? res.documents.filter(
+                (d) =>
+                  d.space_id === activeSpace.id ||
+                  (activeSpace.is_default && !d.space_id),
+              )
+            : res.documents;
+        const scopedMeds =
+          spacesSupported && activeSpace
+            ? res.medicines.filter(
+                (m) =>
+                  m.space_id === activeSpace.id ||
+                  (activeSpace.is_default && !m.space_id),
+              )
+            : res.medicines;
+        setResults(scopedDocs);
+        setMatchedMeds(scopedMeds);
         setParsedQuery(res.parsed);
         setUsedOffline(res.usedOfflineFallback);
       })
@@ -177,10 +199,18 @@ export function VaultHomePage() {
     isOffline,
     docsVersion,
     recentDocs,
+    activeSpaceId,
+    activeSpace,
+    spacesSupported,
   ]);
 
-  const trends = useMemo(() => extractLabTrends(results), [results]);
-  const monthGroups = useMemo(() => groupDocumentsByMonth(results), [results]);
+  const visibleResults = useMemo(() => {
+    if (!offlineOnly) return results;
+    return results.filter((d) => pinnedDocIds.has(d.id));
+  }, [results, offlineOnly, pinnedDocIds]);
+
+  const trends = useMemo(() => extractLabTrends(visibleResults), [visibleResults]);
+  const monthGroups = useMemo(() => groupDocumentsByMonth(visibleResults), [visibleResults]);
   const memberNameById = useMemo(
     () => new Map(members.map((m) => [m.id, m.full_name])),
     [members],
@@ -251,8 +281,8 @@ export function VaultHomePage() {
   };
 
   const selectedDocs = useMemo(
-    () => results.filter((d) => selectedIds.includes(d.id)),
-    [results, selectedIds],
+    () => visibleResults.filter((d) => selectedIds.includes(d.id)),
+    [visibleResults, selectedIds],
   );
 
   const handleBulkDownload = async () => {
@@ -284,7 +314,7 @@ export function VaultHomePage() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {results.length > 0 && (
+          {visibleResults.length > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -397,8 +427,29 @@ export function VaultHomePage() {
           filters={filters}
           showAdvanced={showAdvanced}
           onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-          onReset={() => setFilters(EMPTY_FILTERS)}
+          onReset={() => {
+            setFilters(EMPTY_FILTERS);
+            setOfflineOnly(false);
+          }}
         />
+
+        {(isOffline || pinnedDocIds.size > 0) && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setOfflineOnly((v) => !v)}
+              aria-pressed={offlineOnly}
+              className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                offlineOnly
+                  ? 'bg-teal-700 text-white border-teal-700'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
+              }`}
+            >
+              <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+              Saved on this device ({pinnedDocIds.size})
+            </button>
+          </div>
+        )}
 
         {!hasFilters && !loading && results.length === 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -420,7 +471,7 @@ export function VaultHomePage() {
       {/* Screen-reader live result count */}
       {!loading && (
         <div className="sr-only" aria-live="polite">
-          Showing {results.length} {results.length === 1 ? 'report' : 'reports'}
+          Showing {visibleResults.length} {visibleResults.length === 1 ? 'report' : 'reports'}
         </div>
       )}
 
@@ -440,8 +491,8 @@ export function VaultHomePage() {
             )}
             {parsedQuery && parsedQuery.displayTokens.length > 0 && (
               <span>
-                Showing <span className="tabular-nums font-medium">{results.length}</span>{' '}
-                {results.length === 1 ? 'report' : 'reports'} for:{' '}
+                Showing <span className="tabular-nums font-medium">{visibleResults.length}</span>{' '}
+                {visibleResults.length === 1 ? 'report' : 'reports'} for:{' '}
                 {parsedQuery.displayTokens.map((t) => (
                   <span
                     key={t}
@@ -597,7 +648,7 @@ export function VaultHomePage() {
             </div>
           ))}
         </div>
-      ) : results.length > 0 ? (
+      ) : visibleResults.length > 0 ? (
         <div className="space-y-6">
           {monthGroups.map((group, groupIdx) => (
             <section key={group.key} className="space-y-2.5">
@@ -649,17 +700,26 @@ export function VaultHomePage() {
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-3">
           <Search className="w-10 h-10 text-slate-300 mx-auto" />
           <h2 className="text-base font-semibold text-slate-900">
-            {hasFilters ? 'No matching reports' : 'No reports saved yet'}
+            {offlineOnly
+              ? 'No matching reports saved on this device'
+              : hasFilters
+                ? 'No matching reports'
+                : 'No reports saved yet'}
           </h2>
           <p className="text-sm text-slate-500 max-w-sm mx-auto">
-            {hasFilters
-              ? 'Try removing a filter or searching a simpler word like "sugar" or "eyes".'
-              : 'Tap Add Report to take a photo or upload a PDF of any lab test or prescription.'}
+            {offlineOnly
+              ? 'Open any report while online and tap Save Offline to keep an encrypted copy here.'
+              : hasFilters
+                ? 'Try removing a filter or searching a simpler word like "sugar" or "eyes".'
+                : 'Tap Add Report to take a photo or upload a PDF of any lab test or prescription.'}
           </p>
-          {hasFilters ? (
+          {hasFilters || offlineOnly ? (
             <button
               type="button"
-              onClick={() => setFilters(EMPTY_FILTERS)}
+              onClick={() => {
+                setFilters(EMPTY_FILTERS);
+                setOfflineOnly(false);
+              }}
               className="inline-flex min-h-11 px-4 items-center rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               Clear search &amp; filters

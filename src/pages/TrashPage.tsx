@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,6 +13,7 @@ import { useToast } from '../components/ToastProvider';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { DOC_TYPE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { useAppBack } from '../lib/useAppBack';
 import { formatDocDate } from '../lib/search';
 import {
   fetchAndPurgeExpiredTrash,
@@ -28,6 +28,7 @@ import type { DocumentRecord, MedicineRecord } from '../lib/types';
 export function TrashPage() {
   const confirm = useConfirm();
   const toast = useToast();
+  const goBack = useAppBack('/settings');
   const { members, refreshMedicines, refreshTrashCount, invalidateDocuments } = useVaultCache();
 
   const [docs, setDocs] = useState<DocumentRecord[]>([]);
@@ -171,13 +172,14 @@ export function TrashPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            to="/settings"
-            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
-            aria-label="Back to Settings"
+          <button
+            type="button"
+            onClick={goBack}
+            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
-          </Link>
+          </button>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Recently Deleted</h1>
             <p className="text-xs sm:text-sm text-slate-500">

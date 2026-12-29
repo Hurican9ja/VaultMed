@@ -20,6 +20,9 @@ Open **SQL Editor** in the Supabase dashboard and execute each file in order:
 4. [`supabase/migrations/0004_admin_and_trash.sql`](supabase/migrations/0004_admin_and_trash.sql) — Adds admin roles (`private.is_admin_user()`), last-admin deletion protection, and 30-day soft-delete Trash (`deleted_at`).
 5. [`supabase/migrations/0005_access_requests.sql`](supabase/migrations/0005_access_requests.sql) — Adds `access_requests` for verified self-service onboarding.
 6. [`supabase/migrations/0006_push_notifications.sql`](supabase/migrations/0006_push_notifications.sql) — Adds `admin_push_subscriptions` with admin-only RLS for optional Web Push alerts when someone requests access.
+7. [`supabase/migrations/0007_private_spaces.sql`](supabase/migrations/0007_private_spaces.sql) — Adds privacy-focused family spaces (`spaces`, `space_members`, `allowed_emails.can_create_space`), per-document sharing (`documents.shared_with_emails`), strict database & Storage RLS policies, and `list_family_directory()`.
+
+After running `0007_private_spaces.sql`, existing records remain inside the default **Family Vault** space. From **Settings → Spaces & Family → Members**, admins can toggle **Can create space** for specific accounts.
 
 Insert the initial admin account using a lowercase email address:
 

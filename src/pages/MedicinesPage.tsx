@@ -89,6 +89,8 @@ export function MedicinesPage() {
   const {
     members,
     medicines,
+    activeSpaceId,
+    spacesSupported,
     loadingMedicines,
     medicinesTableMissing,
     trashSupported,
@@ -355,9 +357,13 @@ export function MedicinesPage() {
         ...parsed.data,
         strip_photo_path: stripPhotoPath,
       };
+      const withSpacePayload =
+        !editing && spacesSupported && activeSpaceId
+          ? { ...basePayload, space_id: activeSpaceId }
+          : basePayload;
       const withSizePayload = stagedPhoto
-        ? { ...basePayload, strip_photo_size_bytes: stagedPhoto.size }
-        : basePayload;
+        ? { ...withSpacePayload, strip_photo_size_bytes: stagedPhoto.size }
+        : withSpacePayload;
 
       let res = editing
         ? await supabase.from('medicines').update(withSizePayload).eq('id', medId).select('*').single()
@@ -367,7 +373,8 @@ export function MedicinesPage() {
         res.error &&
         (String(res.error.code ?? '') === '42703' ||
           String(res.error.code ?? '') === 'PGRST204' ||
-          res.error.message.toLowerCase().includes('strip_photo_size_bytes'))
+          res.error.message.toLowerCase().includes('strip_photo_size_bytes') ||
+          res.error.message.toLowerCase().includes('space_id'))
       ) {
         // Fallback before migration 0003 is applied
         res = editing

@@ -29,8 +29,15 @@ const EMPTY_FORM: MemberFormState = {
 export function MembersPage() {
   const confirm = useConfirm();
   const toast = useToast();
-  const { members, loadingMembers, upsertMemberLocal, removeMemberLocal, refreshMembers } =
-    useVaultCache();
+  const {
+    members,
+    activeSpaceId,
+    spacesSupported,
+    loadingMembers,
+    upsertMemberLocal,
+    removeMemberLocal,
+    refreshMembers,
+  } = useVaultCache();
   const [docCounts, setDocCounts] = useState<Record<string, number>>({});
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -93,16 +100,26 @@ export function MembersPage() {
     }
 
     setSaving(true);
-    const payload = {
+    const basePayload = {
       full_name: parsed.data.full_name,
       aliases: parsed.data.aliases,
       conditions: parsed.data.conditions,
       notes: parsed.data.notes ?? null,
     };
+    const payload =
+      !editingId && spacesSupported && activeSpaceId
+        ? { ...basePayload, space_id: activeSpaceId }
+        : basePayload;
 
-    const res = editingId
-      ? await supabase.from('members').update(payload).eq('id', editingId).select('*').single()
+    let res = editingId
+      ? await supabase.from('members').update(basePayload).eq('id', editingId).select('*').single()
       : await supabase.from('members').insert(payload).select('*').single();
+
+    if (res.error && res.error.message.toLowerCase().includes('space_id')) {
+      res = editingId
+        ? await supabase.from('members').update(basePayload).eq('id', editingId).select('*').single()
+        : await supabase.from('members').insert(basePayload).select('*').single();
+    }
 
     setSaving(false);
     if (res.error) {

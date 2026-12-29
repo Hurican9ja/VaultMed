@@ -22,6 +22,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
 import { DOC_TYPE_LABEL, READABILITY_OPTIONS } from '../lib/constants';
@@ -36,6 +37,7 @@ import { downloadFilesToDevice } from '../lib/share';
 import { removeStorageFiles } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { restoreDocument, softDeleteDocument } from '../lib/trash';
+import { useAppBack } from '../lib/useAppBack';
 import type { DocumentRecord, Member } from '../lib/types';
 
 export function DocumentDetailPage() {
@@ -43,7 +45,16 @@ export function DocumentDetailPage() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const toast = useToast();
-  const { members, recentDocs, trashSupported, invalidateDocuments, isOffline } = useVaultCache();
+  const { user } = useAuth();
+  const goBack = useAppBack('/');
+  const {
+    members,
+    recentDocs,
+    trashSupported,
+    invalidateDocuments,
+    refreshPinnedIds,
+    isOffline,
+  } = useVaultCache();
 
   const [doc, setDoc] = useState<DocumentRecord | null>(
     () => recentDocs.find((d) => d.id === id) ?? null,
@@ -62,7 +73,7 @@ export function DocumentDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    void isDocumentPinned(id).then(setPinned);
+    void isDocumentPinned(id, user?.id).then(setPinned);
 
     if (isOffline) {
       const cached = recentDocs.find((d) => d.id === id) ?? null;
@@ -135,13 +146,15 @@ export function DocumentDetailPage() {
     setPinBusy(true);
     try {
       if (pinned) {
-        await unpinDocumentOffline(doc.id);
+        await unpinDocumentOffline(doc.id, user?.id);
         setPinned(false);
-        toast({ message: 'Removed offline copy.', tone: 'info' });
+        void refreshPinnedIds();
+        toast({ message: 'Removed encrypted offline copy.', tone: 'info' });
       } else {
-        await pinDocumentOffline(doc);
+        await pinDocumentOffline(doc, user?.id);
         setPinned(true);
-        toast({ message: 'Saved offline for hospital visits!', tone: 'success' });
+        void refreshPinnedIds();
+        toast({ message: 'Saved encrypted offline for hospital visits!', tone: 'success' });
       }
     } catch (err) {
       toast({ message: toFriendlyErrorMessage(err, 'Could not save offline copy.'), tone: 'error' });
@@ -237,13 +250,14 @@ export function DocumentDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Link
-            to="/"
-            className="shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
-            aria-label="Back to Home"
+          <button
+            type="button"
+            onClick={goBack}
+            className="shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
-          </Link>
+          </button>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">

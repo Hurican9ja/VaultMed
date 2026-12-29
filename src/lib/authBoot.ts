@@ -93,3 +93,41 @@ export function isRetryableAuthError(err: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * Distinguishes explicit / permanent Supabase Auth rejections (where we must
+ * sign the user out) from transient timeouts, tab-wake races, or offline errors
+ * (where we keep returning verified users signed in).
+ */
+export function isPermanentAuthRejection(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as { status?: unknown; code?: unknown; message?: unknown };
+  const code = String(rec.code ?? '').toLowerCase();
+  const msg = String(rec.message ?? '').toLowerCase();
+  const status = typeof rec.status === 'number' ? rec.status : 0;
+
+  if (
+    code === 'refresh_token_not_found' ||
+    code === 'session_not_found' ||
+    code === 'session_expired' ||
+    code === 'user_banned' ||
+    code === 'user_not_found' ||
+    code === 'invalid_grant'
+  ) {
+    return true;
+  }
+
+  if (
+    msg.includes('invalid refresh token') ||
+    msg.includes('refresh token not found') ||
+    msg.includes('refresh token already used') ||
+    msg.includes('session_not_found') ||
+    msg.includes('session expired') ||
+    msg.includes('invalid_grant') ||
+    msg.includes('user is banned')
+  ) {
+    return true;
+  }
+
+  return status === 401 || status === 403;
+}

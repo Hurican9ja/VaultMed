@@ -3,9 +3,12 @@ import { buildWhatsAppRequestUrl } from './accessRequests';
 import {
   deriveSupabaseAuthStorageKey,
   isAuthCallbackUrl,
+  isPermanentAuthRejection,
   isRetryableAuthError,
   parseStoredSupabaseSession,
 } from './authBoot';
+import { isEncryptedPayload, isValidPinFormat } from './offlineCrypto';
+import { isMissingSpacesError } from './spaces';
 import {
   detectDeviceLabel,
   isMissingPushTableError,
@@ -699,5 +702,45 @@ describe('aiUsage helpers', () => {
     expect(snap.usedToday).toBe(0);
     expect(snap.remainingEstimate).toBe(GEMINI_FREE_DAILY_LIMIT);
     expect(snap.hitRateLimitToday).toBe(false);
+  });
+});
+
+describe('persistent auth, offline crypto & private spaces helpers', () => {
+  it('detects only permanent auth rejections so transient glitches keep users signed in', () => {
+    expect(isPermanentAuthRejection({ code: 'refresh_token_not_found' })).toBe(true);
+    expect(isPermanentAuthRejection({ code: 'invalid_grant' })).toBe(true);
+    expect(isPermanentAuthRejection({ status: 401, message: 'unauthorized' })).toBe(true);
+    expect(isPermanentAuthRejection({ status: 403, message: 'forbidden' })).toBe(true);
+    expect(isPermanentAuthRejection({ message: 'Invalid Refresh Token: Already Used' })).toBe(true);
+    expect(isPermanentAuthRejection({ name: 'AuthRetryableFetchError', status: 0 })).toBe(false);
+    expect(isPermanentAuthRejection({ status: 500, message: 'timeout' })).toBe(false);
+    expect(isPermanentAuthRejection(new Error('Failed to fetch'))).toBe(false);
+    expect(isPermanentAuthRejection(null)).toBe(false);
+  });
+
+  it('validates 4-6 digit numeric App Lock PIN formats', () => {
+    expect(isValidPinFormat('1234')).toBe(true);
+    expect(isValidPinFormat('987654')).toBe(true);
+    expect(isValidPinFormat('123')).toBe(false);
+    expect(isValidPinFormat('1234567')).toBe(false);
+    expect(isValidPinFormat('12ab')).toBe(false);
+    expect(isValidPinFormat('')).toBe(false);
+  });
+
+  it('detects VME1 AES-GCM encrypted payload magic header and length', () => {
+    const valid = new Uint8Array(4 + 12 + 16);
+    valid.set([0x56, 0x4d, 0x45, 0x31], 0);
+    expect(isEncryptedPayload(valid)).toBe(true);
+    expect(isEncryptedPayload(new Uint8Array([0x56, 0x4d, 0x45, 0x31, 0, 1]))).toBe(false);
+    expect(isEncryptedPayload(new Uint8Array(32))).toBe(false);
+  });
+
+  it('detects missing spaces migration errors cleanly', () => {
+    expect(isMissingSpacesError({ code: '42P01' })).toBe(true);
+    expect(isMissingSpacesError({ code: '42703' })).toBe(true);
+    expect(isMissingSpacesError({ code: 'PGRST205' })).toBe(true);
+    expect(isMissingSpacesError({ message: 'column "space_id" does not exist' })).toBe(true);
+    expect(isMissingSpacesError({ message: 'column can_create_space missing' })).toBe(true);
+    expect(isMissingSpacesError({ code: '42501', message: 'permission denied' })).toBe(false);
   });
 });

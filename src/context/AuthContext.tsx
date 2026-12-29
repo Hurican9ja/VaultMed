@@ -10,9 +10,11 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import {
   isAuthCallbackUrl,
+  isPermanentAuthRejection,
   isRetryableAuthError,
   parseStoredSupabaseSession,
 } from '../lib/authBoot';
+import { clearOfflineCache, setOfflineCacheOwner } from '../lib/offlineCache';
 import { isSupabaseConfigured, supabase, supabaseAuthStorageKey } from '../lib/supabase';
 import { clearSignedUrlCache } from '../lib/storage';
 import type { AllowedEmailRole } from '../lib/types';
@@ -25,6 +27,7 @@ interface CachedAllowlistEntry {
   userId: string;
   email: string;
   role?: AllowedEmailRole;
+  canCreateSpace?: boolean;
 }
 
 function isMissingRoleError(err: unknown): boolean {
@@ -32,7 +35,12 @@ function isMissingRoleError(err: unknown): boolean {
   const rec = err as { code?: unknown; message?: unknown };
   const code = String(rec.code ?? '');
   const msg = String(rec.message ?? '').toLowerCase();
-  return code === '42703' || code === 'PGRST204' || msg.includes('role');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('role') ||
+    msg.includes('can_create_space')
+  );
 }
 
 function readCachedAllowlist(): CachedAllowlistEntry | null {
@@ -45,6 +53,7 @@ function readCachedAllowlist(): CachedAllowlistEntry | null {
         userId: parsed.userId,
         email: parsed.email,
         role: parsed.role === 'admin' || parsed.role === 'member' ? parsed.role : undefined,
+        canCreateSpace: Boolean(parsed.canCreateSpace),
       };
     }
   } catch {
@@ -53,11 +62,20 @@ function readCachedAllowlist(): CachedAllowlistEntry | null {
   return null;
 }
 
-function writeCachedAllowlist(user: User, role?: AllowedEmailRole): void {
+function writeCachedAllowlist(
+  user: User,
+  role?: AllowedEmailRole,
+  canCreateSpace = false,
+): void {
   try {
     localStorage.setItem(
       ALLOWLIST_CACHE_KEY,
-      JSON.stringify({ userId: user.id, email: (user.email ?? '').toLowerCase(), role }),
+      JSON.stringify({
+        userId: user.id,
+        email: (user.email ?? '').toLowerCase(),
+        role,
+        canCreateSpace,
+      }),
     );
   } catch {
     // ignore storage errors
@@ -80,6 +98,7 @@ interface AuthContextValue {
   allowlistStatus: AllowlistStatus;
   allowlistError: string | null;
   isAdmin: boolean;
+  canCreateSpace: boolean;
   adminSchemaReady: boolean;
   signInWithGoogle: () => Promise<void>;
   sendEmailOtp: (email: string) => Promise<void>;
@@ -95,6 +114,7 @@ interface InitialAuthBoot {
   authLoading: boolean;
   allowlistStatus: AllowlistStatus;
   isAdmin: boolean;
+  canCreateSpace: boolean;
   verifiedUserId: string | null;
   optimisticBoot: boolean;
 }
@@ -106,6 +126,7 @@ function readInitialAuthBoot(): InitialAuthBoot {
       authLoading: false,
       allowlistStatus: 'idle',
       isAdmin: false,
+      canCreateSpace: false,
       verifiedUserId: null,
       optimisticBoot: false,
     };
@@ -135,6 +156,7 @@ function readInitialAuthBoot(): InitialAuthBoot {
       authLoading: false,
       allowlistStatus: 'allowed',
       isAdmin: cachedAllowlist.role === 'admin',
+      canCreateSpace: cachedAllowlist.role === 'admin' || Boolean(cachedAllowlist.canCreateSpace),
       verifiedUserId: storedSession.user.id,
       optimisticBoot: true,
     };
@@ -147,6 +169,7 @@ function readInitialAuthBoot(): InitialAuthBoot {
       authLoading: false,
       allowlistStatus: 'idle',
       isAdmin: false,
+      canCreateSpace: false,
       verifiedUserId: null,
       optimisticBoot: false,
     };
@@ -158,6 +181,7 @@ function readInitialAuthBoot(): InitialAuthBoot {
     authLoading: true,
     allowlistStatus: 'idle',
     isAdmin: false,
+    canCreateSpace: false,
     verifiedUserId: null,
     optimisticBoot: false,
   };
@@ -177,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [allowlistError, setAllowlistError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(initialBoot.isAdmin);
+  const [canCreateSpace, setCanCreateSpace] = useState<boolean>(initialBoot.canCreateSpace);
   const [adminSchemaReady, setAdminSchemaReady] = useState<boolean>(true);
   const verifiedUserIdRef = useRef<string | null>(initialBoot.verifiedUserId);
   const optimisticBootRef = useRef<boolean>(initialBoot.optimisticBoot);
@@ -220,16 +245,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       try {
-        const roleRes = await supabase
+        // Attempt Phase 8 query with can_create_space first
+        let roleRes = await supabase
           .from('allowed_emails')
-          .select('email, role')
+          .select('email, role, can_create_space')
           .eq('email', activeEmail)
           .limit(1);
+
+        if (roleRes.error && isMissingRoleError(roleRes.error)) {
+          // Fallback before migration 0007 (still has role from 0004)
+          roleRes = (await supabase
+            .from('allowed_emails')
+            .select('email, role')
+            .eq('email', activeEmail)
+            .limit(1)) as typeof roleRes;
+        }
 
         if (roleRes.error && isMissingRoleError(roleRes.error)) {
           // Graceful fallback before migration 0004 is applied
           setAdminSchemaReady(false);
           setIsAdmin(false);
+          setCanCreateSpace(false);
           const fallbackRes = await supabase
             .from('allowed_emails')
             .select('email')
@@ -245,12 +281,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           if (fallbackRes.data && fallbackRes.data.length > 0) {
             verifiedUserIdRef.current = activeUser.id;
-            writeCachedAllowlist(activeUser, 'member');
+            setOfflineCacheOwner(activeUser.id);
+            writeCachedAllowlist(activeUser, 'member', false);
             setAllowlistStatus('allowed');
             setAllowlistError(null);
           } else {
             verifiedUserIdRef.current = null;
             clearCachedAllowlist();
+            void clearOfflineCache(activeUser.id);
             setAllowlistStatus('denied');
             setAllowlistError(null);
           }
@@ -268,17 +306,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setAdminSchemaReady(true);
         if (roleRes.data && roleRes.data.length > 0) {
-          const row = roleRes.data[0] as { email: string; role?: string };
+          const row = roleRes.data[0] as {
+            email: string;
+            role?: string;
+            can_create_space?: boolean;
+          };
           const role: AllowedEmailRole = row.role === 'admin' ? 'admin' : 'member';
+          const canCreate = role === 'admin' || Boolean(row.can_create_space);
           verifiedUserIdRef.current = activeUser.id;
-          writeCachedAllowlist(activeUser, role);
+          setOfflineCacheOwner(activeUser.id);
+          writeCachedAllowlist(activeUser, role, canCreate);
           setIsAdmin(role === 'admin');
+          setCanCreateSpace(canCreate);
           setAllowlistStatus('allowed');
           setAllowlistError(null);
         } else {
           verifiedUserIdRef.current = null;
           clearCachedAllowlist();
+          void clearOfflineCache(activeUser.id);
           setIsAdmin(false);
+          setCanCreateSpace(false);
           setAllowlistStatus('denied');
           setAllowlistError(null);
         }
@@ -300,13 +347,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let mounted = true;
 
-    const clearSessionState = () => {
+    const clearSessionState = (wipeOffline = true) => {
+      const prevUserId = verifiedUserIdRef.current;
       optimisticBootRef.current = false;
       verifiedUserIdRef.current = null;
       clearCachedAllowlist();
       clearSignedUrlCache();
+      if (wipeOffline) {
+        void clearOfflineCache(prevUserId);
+      }
       setSession(null);
       setIsAdmin(false);
+      setCanCreateSpace(false);
       setAllowlistStatus('idle');
       setAllowlistError(null);
       setAuthLoading(false);
@@ -318,6 +370,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!mounted) return;
 
         if (data.session) {
+          const previousOwner = verifiedUserIdRef.current;
+          if (previousOwner && previousOwner !== data.session.user.id) {
+            // Different user logged in on the same device: wipe previous user's offline data
+            void clearOfflineCache(previousOwner);
+          }
           optimisticBootRef.current = false;
           setSession(data.session);
           setAuthLoading(false);
@@ -326,21 +383,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
+        // Only sign out if Supabase explicitly rejected the refresh token / session.
+        // Temporary phone-wake races, Web Lock hiccups, or offline states keep the user inside.
+        if (error && isPermanentAuthRejection(error)) {
+          clearSessionState(true);
+          return;
+        }
+
         const offlineOrTransient =
-          (typeof navigator !== 'undefined' && !navigator.onLine) || isRetryableAuthError(error);
-        if (optimisticBootRef.current && offlineOrTransient) {
-          // Keep returning verified user inside VaultMed so offline hospital records remain accessible
+          (typeof navigator !== 'undefined' && !navigator.onLine) ||
+          isRetryableAuthError(error) ||
+          optimisticBootRef.current;
+
+        if (offlineOrTransient && optimisticBootRef.current) {
           setAuthLoading(false);
           return;
         }
 
-        clearSessionState();
+        // Confirm localStorage genuinely has no stored session before clearing
+        let hasStoredToken = false;
+        if (supabaseAuthStorageKey) {
+          try {
+            hasStoredToken = Boolean(parseStoredSupabaseSession(localStorage.getItem(supabaseAuthStorageKey)));
+          } catch {
+            hasStoredToken = false;
+          }
+        }
+        if (hasStoredToken) {
+          setAuthLoading(false);
+          return;
+        }
+
+        clearSessionState(false);
       } catch (err) {
         if (!mounted) return;
-        const offlineOrTransient =
-          (typeof navigator !== 'undefined' && !navigator.onLine) || isRetryableAuthError(err);
-        if (optimisticBootRef.current && offlineOrTransient) {
-          setAuthLoading(false);
+        if (isPermanentAuthRejection(err)) {
+          clearSessionState(true);
           return;
         }
         setAuthLoading(false);
@@ -349,34 +427,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void hydrateFromSupabase();
 
-    const handleOnline = () => {
-      if (optimisticBootRef.current) {
+    const handleOnlineOrVisible = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
         void hydrateFromSupabase();
       }
     };
-    window.addEventListener('online', handleOnline);
+    window.addEventListener('online', handleOnlineOrVisible);
+    document.addEventListener('visibilitychange', handleOnlineOrVisible);
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       if (event === 'SIGNED_OUT') {
-        clearSessionState();
+        clearSessionState(true);
         return;
       }
       if (!nextSession) {
-        if (
-          event === 'INITIAL_SESSION' &&
-          optimisticBootRef.current &&
-          typeof navigator !== 'undefined' &&
-          !navigator.onLine
-        ) {
-          return;
-        }
-        clearSessionState();
+        // NEVER sign out on INITIAL_SESSION/TOKEN_REFRESHED transient null!
+        // Only SIGNED_OUT or explicit permanent rejection in hydrateFromSupabase clears session.
         return;
       }
 
+      const previousOwner = verifiedUserIdRef.current;
+      if (previousOwner && previousOwner !== nextSession.user.id) {
+        void clearOfflineCache(previousOwner);
+      }
       optimisticBootRef.current = false;
       setSession(nextSession);
       setAuthLoading(false);
@@ -386,7 +462,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
-      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('online', handleOnlineOrVisible);
+      document.removeEventListener('visibilitychange', handleOnlineOrVisible);
       subscription.unsubscribe();
     };
   }, [checkAllowlist]);
@@ -421,14 +498,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const prevUserId = verifiedUserIdRef.current ?? session?.user?.id ?? null;
     verifiedUserIdRef.current = null;
     clearCachedAllowlist();
     clearSignedUrlCache();
+    await clearOfflineCache(prevUserId);
     await supabase.auth.signOut();
     setSession(null);
     setIsAdmin(false);
+    setCanCreateSpace(false);
     setAllowlistStatus('idle');
-  }, []);
+  }, [session?.user?.id]);
 
   const recheckAllowlist = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -447,6 +527,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         allowlistStatus,
         allowlistError,
         isAdmin,
+        canCreateSpace,
         adminSchemaReady,
         signInWithGoogle,
         sendEmailOtp,
