@@ -11,6 +11,7 @@ import {
   Lock,
   MapPin,
   Pill,
+  Pin,
   Share2,
   Stethoscope,
   User,
@@ -39,18 +40,22 @@ export function DocumentCard({
   doc,
   highlightLatest = false,
   isOfflineSaved = false,
+  isHomePinned = false,
   selectable = false,
   selected = false,
   onToggleSelect,
+  onTogglePin,
   onShare,
   onChangeVisibility,
 }: {
   doc: SearchDocumentRow;
   highlightLatest?: boolean;
   isOfflineSaved?: boolean;
+  isHomePinned?: boolean;
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: (docId: string) => void;
+  onTogglePin?: (doc: SearchDocumentRow) => void;
   onShare?: (doc: SearchDocumentRow) => void;
   onChangeVisibility?: (doc: SearchDocumentRow, next: DocVisibility) => void;
 }) {
@@ -308,6 +313,23 @@ export function DocumentCard({
                 <option value="space">Space</option>
                 <option value="private">Private</option>
               </select>
+            )}
+            {onTogglePin && (
+              <button
+                type="button"
+                onClick={() => onTogglePin(doc)}
+                aria-pressed={isHomePinned}
+                aria-label={isHomePinned ? 'Unpin from Home' : 'Pin to Home'}
+                title={isHomePinned ? 'Unpin from Home' : 'Pin to Home'}
+                className={`min-h-10 min-w-10 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  isHomePinned
+                    ? 'border-teal-300 bg-teal-50 text-teal-900'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                }`}
+              >
+                <Pin className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{isHomePinned ? 'Pinned' : 'Pin'}</span>
+              </button>
             )}
             {firstFile && (
               <button

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Loader2, Pencil, Plus, Trash2, Upload, Users, X } from 'lucide-react';
+import { ChevronRight, Loader2, Pencil, Pin, Plus, Stethoscope, Trash2, Upload, Users, X } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { StringTagInput } from '../components/TagInput';
 import { useToast } from '../components/ToastProvider';
+import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { DEFAULT_CONDITION_CHIPS } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
+import { getHomePins, PIN_CHANGE_EVENT, togglePinnedMember } from '../lib/pins';
 import { supabase } from '../lib/supabase';
 import { isMissingDeletedAtError } from '../lib/trash';
 import type { Member } from '../lib/types';
@@ -30,6 +32,7 @@ const EMPTY_FORM: MemberFormState = {
 export function MembersPage() {
   const confirm = useConfirm();
   const toast = useToast();
+  const { user } = useAuth();
   const {
     members,
     medicines,
@@ -47,7 +50,15 @@ export function MembersPage() {
   const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [homePins, setHomePins] = useState(() => getHomePins(user?.id));
   const loading = loadingMembers && members.length === 0;
+
+  useEffect(() => {
+    const sync = () => setHomePins(getHomePins(user?.id));
+    sync();
+    window.addEventListener(PIN_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(PIN_CHANGE_EVENT, sync);
+  }, [user?.id]);
 
   const loadCounts = async () => {
     let docsRes = await supabase
@@ -332,6 +343,37 @@ export function MembersPage() {
                   <div className="flex gap-1.5">
                     <button
                       type="button"
+                      onClick={() => {
+                        const res = togglePinnedMember(user?.id, member.id);
+                        setHomePins(res.pins);
+                        toast({
+                          message: res.pinned
+                            ? `Pinned ${member.full_name} to Home.`
+                            : `Unpinned ${member.full_name} from Home.`,
+                          tone: 'info',
+                        });
+                      }}
+                      aria-pressed={homePins.memberIds.includes(member.id)}
+                      aria-label={
+                        homePins.memberIds.includes(member.id)
+                          ? `Unpin ${member.full_name} from Home`
+                          : `Pin ${member.full_name} to Home`
+                      }
+                      title={
+                        homePins.memberIds.includes(member.id)
+                          ? 'Unpin from Home'
+                          : 'Pin to Home'
+                      }
+                      className={`min-w-10 min-h-10 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                        homePins.memberIds.includes(member.id)
+                          ? 'border-teal-300 bg-teal-50 text-teal-800'
+                          : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <Pin className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEdit(member)}
                       className="min-w-10 min-h-10 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600 cursor-pointer"
                       aria-label={`Edit ${member.full_name}`}
@@ -372,13 +414,22 @@ export function MembersPage() {
 
                 {member.notes && <p className="text-xs text-slate-500">{member.notes}</p>}
 
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <Link
-                    to={`/members/${member.id}`}
-                    className="min-h-11 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center"
-                  >
-                    Open Health Card
-                  </Link>
+                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <Link
+                      to={`/members/${member.id}`}
+                      className="min-h-11 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center"
+                    >
+                      Health Card
+                    </Link>
+                    <Link
+                      to={`/members/${member.id}/visit`}
+                      className="min-h-11 text-xs font-medium text-slate-600 hover:text-teal-700 inline-flex items-center gap-1"
+                    >
+                      <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
+                      Visit Mode
+                    </Link>
+                  </div>
                   <Link
                     to={`/upload?member=${member.id}`}
                     className="min-h-11 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-medium inline-flex items-center gap-1.5"

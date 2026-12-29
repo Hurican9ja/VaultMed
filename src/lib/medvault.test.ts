@@ -11,6 +11,7 @@ import { isEncryptedPayload, isValidPinFormat } from './offlineCrypto';
 import { isNetworkUploadFailure } from './offlineUploadQueue';
 import { getMedicalTermExplanation } from './medicalGlossary';
 import { getMemberAvatarTone, getMemberInitials } from './memberColors';
+import { isDocPinnedOnHome, isMemberPinnedOnHome, sanitizeHomePins } from './pins';
 import { getProfileDisplayName, matchesProfileSearch } from './profiles';
 import {
   formatVisibilityLabel,
@@ -831,5 +832,18 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
         message: 'new row violates row-level security policy for table "documents"',
       }),
     ).toBe(false);
+  });
+
+  it('sanitizes and checks Home pinned members and documents cleanly', () => {
+    const pins = sanitizeHomePins({
+      memberIds: ['m1', 'm1', ' m2 ', 42, ''],
+      docIds: ['d1', 'd2', 'd1'],
+    });
+    expect(pins).toEqual({ memberIds: ['m1', 'm2'], docIds: ['d1', 'd2'] });
+    expect(isMemberPinnedOnHome(pins, 'm1')).toBe(true);
+    expect(isMemberPinnedOnHome(pins, 'm9')).toBe(false);
+    expect(isDocPinnedOnHome(pins, 'd2')).toBe(true);
+    expect(isDocPinnedOnHome(pins, 'd9')).toBe(false);
+    expect(sanitizeHomePins(null)).toEqual({ memberIds: [], docIds: [] });
   });
 });

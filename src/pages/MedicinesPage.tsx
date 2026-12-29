@@ -108,6 +108,7 @@ export function MedicinesPage() {
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
 
   const [tab, setTab] = useState<'active' | 'past'>('active');
+  const [viewMode, setViewMode] = useState<'list' | 'routine'>('list');
   const [filterMemberId, setFilterMemberId] = useState<string | null>(null);
   const [medQuery, setMedQuery] = useState('');
 
@@ -612,6 +613,28 @@ export function MedicinesPage() {
               Stopped ({pastCount})
             </button>
           </div>
+          {tab === 'active' && activeCount > 0 && (
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`min-h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  viewMode === 'list' ? 'bg-teal-50 text-teal-800' : 'text-slate-600'
+                }`}
+              >
+                Full List
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('routine')}
+                className={`min-h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  viewMode === 'routine' ? 'bg-teal-50 text-teal-800' : 'text-slate-600'
+                }`}
+              >
+                Daily Routine
+              </button>
+            </div>
+          )}
           {medicines.length >= 3 && (
             <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search
@@ -979,6 +1002,63 @@ export function MedicinesPage() {
               Tap &ldquo;Add Medicine&rdquo; to take a photo or type it in.
             </p>
           )}
+        </div>
+      ) : tab === 'active' && viewMode === 'routine' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {(
+            [
+              ['morning', 'Morning'],
+              ['afternoon', 'Afternoon'],
+              ['night', 'Night'],
+              ['unscheduled', 'Timing not set'],
+            ] as const
+          ).map(([slot, label]) => {
+            const slotMeds = filteredMeds.filter((m) =>
+              slot === 'unscheduled'
+                ? !m.timing || m.timing.length === 0
+                : (m.timing ?? []).includes(slot),
+            );
+            if (slotMeds.length === 0) return null;
+            return (
+              <section
+                key={slot}
+                className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <h2 className="text-sm font-bold text-slate-900">{label}</h2>
+                  <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-full px-2 py-0.5 tabular-nums">
+                    {slotMeds.length}
+                  </span>
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {slotMeds.map((med) => (
+                    <li key={`${slot}-${med.id}`} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900">
+                          {med.brand_name}
+                          {med.strength ? <span className="font-normal text-slate-600"> · {med.strength}</span> : null}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {!filterMemberId ? `${memberNameById.get(med.member_id) ?? 'Family'} · ` : ''}
+                          {MEDICINE_FORM_LABEL[med.form]}
+                          {med.food_note && med.food_note !== 'none'
+                            ? ` · ${FOOD_NOTE_LABEL[med.food_note]}`
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(med)}
+                        className="min-h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+                      >
+                        Edit
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -25,6 +25,9 @@ const MembersPage = lazy(() =>
 const MemberDetailPage = lazy(() =>
   import('./pages/MemberDetailPage').then((m) => ({ default: m.MemberDetailPage })),
 );
+const VisitModePage = lazy(() =>
+  import('./pages/VisitModePage').then((m) => ({ default: m.VisitModePage })),
+);
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
@@ -70,6 +73,7 @@ export function App() {
                           <Route path="/documents/:id/edit" element={<UploadPage />} />
                           <Route path="/members" element={<MembersPage />} />
                           <Route path="/members/:id" element={<MemberDetailPage />} />
+                          <Route path="/members/:id/visit" element={<VisitModePage />} />
                           <Route path="/profiles" element={<ProfilesDirectoryPage />} />
                           <Route path="/profiles/:userId" element={<ProfilePage />} />
                           <Route path="/trash" element={<TrashPage />} />

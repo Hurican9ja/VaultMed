@@ -18,6 +18,7 @@ import {
   LogOut,
   Lock,
   Palette,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -193,6 +194,7 @@ export function SettingsPage() {
   const [editingMyName, setEditingMyName] = useState(false);
   const [myNameDraft, setMyNameDraft] = useState(myDisplayName);
   const [savingMyName, setSavingMyName] = useState(false);
+  const [settingsQuery, setSettingsQuery] = useState('');
 
   const handleSaveMyName = async (e: FormEvent) => {
     e.preventDefault();
@@ -544,12 +546,14 @@ export function SettingsPage() {
     subtitle: string;
     icon: typeof Palette;
     badge?: number;
+    keywords: string;
   }> = [
     {
       id: 'appearance',
       title: 'Appearance',
       subtitle: `${themeLabel} · ${fontLabel} · ${textSizeLabel}`,
       icon: Palette,
+      keywords: 'theme dark light color palette font google typography text size large reading accessibility',
     },
     {
       id: 'family',
@@ -563,12 +567,14 @@ export function SettingsPage() {
           : 'Private family spaces',
       icon: Users,
       badge: isAdmin ? pendingRequests.length : 0,
+      keywords: 'members invite email allowlist admin access request push notification alert space private public visibility',
     },
     {
       id: 'security',
       title: 'Security & Lock',
       subtitle: `AES-256 offline · ${pinnedDocs.length} saved`,
       icon: Lock,
+      keywords: 'pin app lock passcode password offline encrypted cache wipe security',
     },
     {
       id: 'ai',
@@ -580,6 +586,7 @@ export function SettingsPage() {
             : 'Gemini ON · add key on server'
           : 'Type Myself (manual)',
       icon: Sparkles,
+      keywords: 'ai gemini api key quota auto fill extract manual',
     },
     {
       id: 'storage',
@@ -588,14 +595,26 @@ export function SettingsPage() {
         ? `${formatBytes(stats.bytes)} of 1.00 GB · ${trashCount} deleted`
         : 'Space used, backups & trash',
       icon: HardDrive,
+      keywords: 'storage backup export zip json trash recently deleted restore clear cache quota',
     },
     {
       id: 'tips',
       title: 'Help & Phone Tips',
       subtitle: 'Install app, guides & troubleshooting',
       icon: HelpCircle,
+      keywords: 'help guide install pwa android ios iphone ipad share whatsapp',
     },
   ];
+
+  const normalizedSettingsQuery = settingsQuery.trim().toLowerCase();
+  const filteredNavItems = normalizedSettingsQuery
+    ? navItems.filter(
+        (item) =>
+          item.title.toLowerCase().includes(normalizedSettingsQuery) ||
+          item.subtitle.toLowerCase().includes(normalizedSettingsQuery) ||
+          item.keywords.includes(normalizedSettingsQuery),
+      )
+    : navItems;
 
   const activeNavMeta = navItems.find((item) => item.id === desktopSection) ?? navItems[0]!;
 
@@ -1577,53 +1596,75 @@ export function SettingsPage() {
             </button>
           )}
 
+          {/* Settings Search */}
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={settingsQuery}
+              onChange={(e) => setSettingsQuery(e.target.value)}
+              placeholder="Search settings (e.g. PIN, font, space)…"
+              aria-label="Search settings"
+              className="w-full min-h-11 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs sm:text-sm"
+            />
+          </div>
+
           {/* Category Menu */}
           <nav
             aria-label="Settings sections"
             className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100"
           >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const activeDesktop = desktopSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => openSection(item.id)}
-                  className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors min-h-14 ${
-                    activeDesktop
-                      ? 'lg:bg-teal-50 lg:text-teal-900 hover:bg-slate-50'
-                      : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeDesktop
-                          ? 'bg-teal-50 text-teal-700 lg:bg-white'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-900 truncate">
-                          {item.title}
-                        </span>
-                        {item.badge !== undefined && item.badge > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[10px] font-bold tabular-nums leading-none">
-                            {item.badge}
-                          </span>
-                        )}
+            {filteredNavItems.length === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-slate-500">
+                No settings match &ldquo;{settingsQuery.trim()}&rdquo;.
+              </div>
+            ) : (
+              filteredNavItems.map((item) => {
+                const Icon = item.icon;
+                const activeDesktop = desktopSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openSection(item.id)}
+                    className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors min-h-14 ${
+                      activeDesktop
+                        ? 'lg:bg-teal-50 lg:text-teal-900 hover:bg-slate-50'
+                        : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          activeDesktop
+                            ? 'bg-teal-50 text-teal-700 lg:bg-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" aria-hidden="true" />
                       </div>
-                      <div className="text-xs text-slate-500 truncate mt-0.5">{item.subtitle}</div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900 truncate">
+                            {item.title}
+                          </span>
+                          {item.badge !== undefined && item.badge > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[10px] font-bold tabular-nums leading-none">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate mt-0.5">{item.subtitle}</div>
+                      </div>
                     </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                </button>
-              );
-            })}
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                  </button>
+                );
+              })
+            )}
           </nav>
         </div>
 

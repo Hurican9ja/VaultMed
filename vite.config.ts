@@ -24,6 +24,29 @@ export default defineConfig({
         orientation: 'portrait-primary',
         start_url: '/',
         scope: '/',
+        shortcuts: [
+          {
+            name: 'Add Report',
+            short_name: 'Add Report',
+            description: 'Scan or upload a medical report or prescription',
+            url: '/upload',
+            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'Medicines',
+            short_name: 'Medicines',
+            description: 'View active medicines and daily routine',
+            url: '/medicines',
+            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'Family Health Cards',
+            short_name: 'Family',
+            description: 'Open family health cards and Doctor Visit Mode',
+            url: '/members',
+            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }],
+          },
+        ],
         icons: [
           {
             src: '/icons/icon-192.png',

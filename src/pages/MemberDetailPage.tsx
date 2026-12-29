@@ -7,18 +7,28 @@ import {
   CalendarPlus,
   Loader2,
   Pill,
+  Pin,
+  PinOff,
   Plus,
   Printer,
   Share2,
+  Stethoscope,
   User,
 } from 'lucide-react';
 import { DocumentCard } from '../components/DocumentCard';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
 import { getMedicalTermExplanation } from '../lib/medicalGlossary';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
+import {
+  getHomePins,
+  isMemberPinnedOnHome,
+  PIN_CHANGE_EVENT,
+  togglePinnedMember,
+} from '../lib/pins';
 import { useAppBack } from '../lib/useAppBack';
 import { FOOD_NOTE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { formatDocDate } from '../lib/search';
@@ -30,9 +40,21 @@ import type { DocumentRecord, LabValue, MedicineRecord, SearchDocumentRow } from
 export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
+  const { user } = useAuth();
   const goBack = useAppBack('/members');
   const { members, medicines, recentDocs, pinnedDocIds, isOffline } = useVaultCache();
   const member = members.find((m) => m.id === id) ?? null;
+  const [homePinned, setHomePinned] = useState<boolean>(() =>
+    id ? isMemberPinnedOnHome(getHomePins(user?.id), id) : false,
+  );
+
+  useEffect(() => {
+    if (!id) return;
+    const sync = () => setHomePinned(isMemberPinnedOnHome(getHomePins(user?.id), id));
+    sync();
+    window.addEventListener(PIN_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(PIN_CHANGE_EVENT, sync);
+  }, [id, user?.id]);
 
   const [docs, setDocs] = useState<SearchDocumentRow[]>(() =>
     recentDocs.filter((d) => d.member_id === id),
@@ -181,9 +203,38 @@ export function MemberDetailPage() {
         </div>
 
         <div className="print:hidden flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const res = togglePinnedMember(user?.id, member.id);
+              setHomePinned(res.pinned);
+              toast({
+                message: res.pinned
+                  ? `Pinned ${member.full_name} to Home.`
+                  : `Unpinned ${member.full_name} from Home.`,
+                tone: 'info',
+              });
+            }}
+            aria-pressed={homePinned}
+            className={`min-h-11 px-3.5 rounded-xl border text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              homePinned
+                ? 'border-teal-300 bg-teal-50 text-teal-900'
+                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            {homePinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+            <span>{homePinned ? 'Pinned' : 'Pin'}</span>
+          </button>
+          <Link
+            to={`/members/${member.id}/visit`}
+            className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium inline-flex items-center gap-1.5"
+          >
+            <Stethoscope className="w-4 h-4 text-teal-700" aria-hidden="true" />
+            <span>Visit Mode</span>
+          </Link>
           <Link
             to={`/upload?member=${member.id}`}
-            className="min-h-10 px-3.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-sm font-medium inline-flex items-center gap-1.5"
+            className="min-h-11 px-3.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-sm font-medium inline-flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Add Report</span>

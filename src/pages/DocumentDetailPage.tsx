@@ -31,6 +31,12 @@ import { downloadFollowUpIcs } from '../lib/calendar';
 import { DOC_TYPE_LABEL, READABILITY_OPTIONS } from '../lib/constants';
 import { getMedicalTermExplanation } from '../lib/medicalGlossary';
 import {
+  getHomePins,
+  isDocPinnedOnHome,
+  PIN_CHANGE_EVENT,
+  togglePinnedDoc,
+} from '../lib/pins';
+import {
   isDocumentPinned,
   pinDocumentOffline,
   unpinDocumentOffline,
@@ -72,9 +78,20 @@ export function DocumentDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
+  const [homePinned, setHomePinned] = useState<boolean>(() =>
+    id ? isDocPinnedOnHome(getHomePins(user?.id), id) : false,
+  );
   const [downloading, setDownloading] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    const syncHomePin = () => setHomePinned(isDocPinnedOnHome(getHomePins(user?.id), id));
+    syncHomePin();
+    window.addEventListener(PIN_CHANGE_EVENT, syncHomePin);
+    return () => window.removeEventListener(PIN_CHANGE_EVENT, syncHomePin);
+  }, [id, user?.id]);
 
   useEffect(() => {
     if (!id) return;
@@ -330,6 +347,27 @@ export function DocumentDetailPage() {
               <Download className="w-4 h-4" aria-hidden="true" />
             )}
             <span>Download</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const res = togglePinnedDoc(user?.id, doc.id);
+              setHomePinned(res.pinned);
+              toast({
+                message: res.pinned ? 'Pinned to Home!' : 'Unpinned from Home.',
+                tone: 'info',
+              });
+            }}
+            aria-pressed={homePinned}
+            className={`min-h-11 px-3 rounded-xl border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              homePinned
+                ? 'border-teal-300 bg-teal-50 text-teal-900'
+                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+            }`}
+            title="Pin this important report to the top of Home"
+          >
+            {homePinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+            <span>{homePinned ? 'Pinned' : 'Pin'}</span>
           </button>
           <button
             type="button"

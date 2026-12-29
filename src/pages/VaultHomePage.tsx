@@ -2,16 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarClock,
+  CalendarPlus,
   CheckSquare,
   Download,
   FileText,
   Loader2,
   Pill,
+  Pin,
   PlusCircle,
   Search,
   Share2,
   SlidersHorizontal,
   Sparkles,
+  Stethoscope,
   Users,
   WifiOff,
   X,
@@ -28,8 +31,12 @@ import {
   getAiSettings,
   isAiExtractorConfigured,
 } from '../lib/aiSettings';
+import { downloadFollowUpIcs } from '../lib/calendar';
 import { DOC_TYPE_SHORT, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
+import { pinDocumentOffline } from '../lib/offlineCache';
+import { getHomePins, PIN_CHANGE_EVENT, togglePinnedDoc } from '../lib/pins';
 import {
   extractLabTrends,
   runUnifiedSearch,
@@ -59,7 +66,7 @@ const QUICK_PROMPTS = [
 
 export function VaultHomePage() {
   const toast = useToast();
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const {
     members,
     medicines: cachedMedicines,
@@ -68,7 +75,18 @@ export function VaultHomePage() {
     isOffline,
     docsVersion,
     pendingRequestCount,
+    refreshPinnedIds,
   } = useVaultCache();
+
+  const [homePins, setHomePins] = useState(() => getHomePins(user?.id));
+  const [savingOfflinePinId, setSavingOfflinePinId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sync = () => setHomePins(getHomePins(user?.id));
+    sync();
+    window.addEventListener(PIN_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(PIN_CHANGE_EVENT, sync);
+  }, [user?.id]);
 
   const [offlineOnly, setOfflineOnly] = useState(false);
 
@@ -193,6 +211,74 @@ export function VaultHomePage() {
     () => new Map(members.map((m) => [m.id, m.full_name])),
     [members],
   );
+
+  const pinnedMembers = useMemo(
+    () =>
+      homePins.memberIds
+        .map((id) => members.find((m) => m.id === id))
+        .filter((m): m is NonNullable<typeof m> => Boolean(m)),
+    [homePins.memberIds, members],
+  );
+
+  const pinnedHomeDocs = useMemo(
+    () =>
+      homePins.docIds
+        .map((id) => recentDocs.find((d) => d.id === id && !d.deleted_at))
+        .filter((d): d is SearchDocumentRow => Boolean(d)),
+    [homePins.docIds, recentDocs],
+  );
+
+  const matchingPeople = useMemo(() => {
+    const q = debouncedQuery.trim().toLowerCase();
+    if (!q || q.length < 2) return [];
+    return members
+      .filter((m) => {
+        const inName = m.full_name.toLowerCase().includes(q);
+        const inAlias = (m.aliases ?? []).some((a) => a.toLowerCase().includes(q));
+        const inCond = (m.conditions ?? []).some((c) => c.toLowerCase().includes(q));
+        return inName || inAlias || inCond;
+      })
+      .slice(0, 4);
+  }, [debouncedQuery, members]);
+
+  const handleToggleHomePin = (doc: SearchDocumentRow) => {
+    const res = togglePinnedDoc(user?.id, doc.id);
+    setHomePins(res.pins);
+    if (res.pinned && !pinnedDocIds.has(doc.id) && !isOffline && (doc.files?.length ?? 0) > 0) {
+      toast({
+        message: 'Pinned to Home!',
+        tone: 'success',
+        actionLabel: 'Save Offline',
+        onAction: () => {
+          void pinDocumentOffline(doc, user?.id)
+            .then(() => {
+              void refreshPinnedIds();
+              toast({ message: 'Also saved encrypted offline.', tone: 'success' });
+            })
+            .catch(() => {});
+        },
+      });
+    } else {
+      toast({
+        message: res.pinned ? 'Pinned to Home.' : 'Unpinned from Home.',
+        tone: 'info',
+      });
+    }
+  };
+
+  const handleSavePinOffline = async (doc: SearchDocumentRow) => {
+    if (!user?.id || isOffline) return;
+    setSavingOfflinePinId(doc.id);
+    try {
+      await pinDocumentOffline(doc, user.id);
+      void refreshPinnedIds();
+      toast({ message: 'Saved encrypted offline!', tone: 'success' });
+    } catch (err) {
+      toast({ message: toFriendlyErrorMessage(err, 'Could not save offline copy.'), tone: 'error' });
+    } finally {
+      setSavingOfflinePinId(null);
+    }
+  };
 
   const nextVisitDoc = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -330,21 +416,175 @@ export function VaultHomePage() {
 
       {/* Upcoming Visit Glance Banner */}
       {!hasFilters && nextVisitDoc && (
-        <Link
-          to={`/documents/${nextVisitDoc.id}`}
-          className="flex items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900 hover:bg-amber-100 transition-colors"
-        >
-          <CalendarClock className="w-4 h-4 shrink-0 text-amber-600" aria-hidden="true" />
-          <span className="font-semibold tabular-nums shrink-0">
-            Next visit: {formatDocDate(nextVisitDoc.follow_up_date ?? null)}
-          </span>
-          <span className="truncate text-slate-700">
-            · {nextVisitDoc.member_name}
-            {nextVisitDoc.doctor_name || nextVisitDoc.clinic_name
-              ? ` · ${nextVisitDoc.doctor_name || nextVisitDoc.clinic_name}`
-              : ''}
-          </span>
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900">
+          <Link
+            to={`/documents/${nextVisitDoc.id}`}
+            className="flex items-center gap-2 min-w-0 flex-1 hover:underline"
+          >
+            <CalendarClock className="w-4 h-4 shrink-0 text-amber-600" aria-hidden="true" />
+            <span className="font-semibold tabular-nums shrink-0">
+              Next visit: {formatDocDate(nextVisitDoc.follow_up_date ?? null)}
+            </span>
+            <span className="truncate text-slate-700">
+              · {nextVisitDoc.member_name}
+              {nextVisitDoc.doctor_name || nextVisitDoc.clinic_name
+                ? ` · ${nextVisitDoc.doctor_name || nextVisitDoc.clinic_name}`
+                : ''}
+            </span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              if (!nextVisitDoc.follow_up_date) return;
+              downloadFollowUpIcs({
+                title: `Follow-up: ${nextVisitDoc.member_name}${
+                  nextVisitDoc.doctor_name ? ` — ${nextVisitDoc.doctor_name}` : ''
+                }`,
+                date: nextVisitDoc.follow_up_date,
+                location: nextVisitDoc.clinic_name || nextVisitDoc.location || undefined,
+                description:
+                  nextVisitDoc.note ||
+                  nextVisitDoc.ai_summary ||
+                  `VaultMed follow-up reminder for ${nextVisitDoc.member_name}.`,
+                uid: `vaultmed-followup-${nextVisitDoc.id}@vaultmed.app`,
+              });
+              toast({ message: 'Calendar reminder downloaded.', tone: 'success' });
+            }}
+            className="shrink-0 min-h-9 px-3 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>+ Calendar</span>
+          </button>
+        </div>
+      )}
+
+      {/* Pinned Home Launchpad (Members + Key Reports) */}
+      {!hasFilters && !offlineOnly && (pinnedMembers.length > 0 || pinnedHomeDocs.length > 0) && (
+        <section className="space-y-3" aria-label="Pinned to Home">
+          {pinnedMembers.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <Pin className="w-3 h-3 text-teal-700" aria-hidden="true" />
+                <span>Pinned Family</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {pinnedMembers.map((m) => {
+                  const activeMedCount = cachedMedicines.filter(
+                    (med) => med.member_id === m.id && med.active,
+                  ).length;
+                  const latestDoc = recentDocs.find((d) => d.member_id === m.id && !d.deleted_at);
+                  return (
+                    <div
+                      key={m.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 hover:border-teal-300 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-9 h-9 rounded-full border text-xs font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                            m.id,
+                          )}`}
+                          aria-hidden="true"
+                        >
+                          {getMemberInitials(m.full_name)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={`/members/${m.id}`}
+                            className="text-sm font-semibold text-slate-900 hover:text-teal-700 truncate block"
+                          >
+                            {m.full_name}
+                          </Link>
+                          <div className="text-[11px] text-slate-500 truncate tabular-nums">
+                            {activeMedCount} active {activeMedCount === 1 ? 'med' : 'meds'}
+                            {latestDoc ? ` · Last ${formatDocDate(latestDoc.doc_date)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setFilters((prev) => ({ ...prev, memberId: m.id }))}
+                          className="flex-1 min-h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer"
+                        >
+                          Reports
+                        </button>
+                        <Link
+                          to={`/members/${m.id}/visit`}
+                          className="flex-1 min-h-9 px-2.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-xs font-semibold text-teal-900 inline-flex items-center justify-center gap-1"
+                        >
+                          <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
+                          Visit Mode
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {pinnedHomeDocs.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <Pin className="w-3 h-3 text-teal-700" aria-hidden="true" />
+                <span>Pinned Reports</span>
+              </div>
+              <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
+                {pinnedHomeDocs.map((doc) => {
+                  const offlineSaved = pinnedDocIds.has(doc.id);
+                  return (
+                    <div
+                      key={doc.id}
+                      className="shrink-0 w-64 rounded-2xl border border-teal-200 bg-white p-3.5 flex flex-col justify-between gap-2.5"
+                    >
+                      <Link to={`/documents/${doc.id}`} className="space-y-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
+                            {DOC_TYPE_SHORT[doc.doc_type]}
+                          </span>
+                          <span className="text-[11px] text-slate-500 tabular-nums">
+                            {formatDocDate(doc.doc_date)}
+                          </span>
+                        </div>
+                        <div className="text-sm font-semibold text-slate-900 truncate">
+                          {doc.clinic_name || doc.doctor_name || doc.test_tags[0] || doc.condition_tags[0] || 'Medical Record'}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">{doc.member_name}</div>
+                      </Link>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        {offlineSaved ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                            <WifiOff className="w-3 h-3" aria-hidden="true" /> Offline ready
+                          </span>
+                        ) : !isOffline && (doc.files?.length ?? 0) > 0 ? (
+                          <button
+                            type="button"
+                            disabled={savingOfflinePinId === doc.id}
+                            onClick={() => void handleSavePinOffline(doc)}
+                            className="text-[11px] font-semibold text-teal-700 hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <WifiOff className="w-3 h-3" aria-hidden="true" />
+                            {savingOfflinePinId === doc.id ? 'Saving…' : 'Keep offline'}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Pinned</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHomePin(doc)}
+                          aria-label="Unpin report from Home"
+                          className="text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Unpin
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {/* Sticky Unified Search Bar + Family Strip */}
@@ -642,6 +882,45 @@ export function VaultHomePage() {
         </section>
       )}
 
+      {/* Matching Family Health Cards above search results */}
+      {matchingPeople.length > 0 && !loading && (
+        <section className="space-y-2" aria-label="Matching family members">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Matching People
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {matchingPeople.map((m) => (
+              <div
+                key={m.id}
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2"
+              >
+                <span
+                  className={`w-7 h-7 rounded-full border text-[10px] font-bold flex items-center justify-center ${getMemberAvatarTone(
+                    m.id,
+                  )}`}
+                  aria-hidden="true"
+                >
+                  {getMemberInitials(m.full_name)}
+                </span>
+                <Link
+                  to={`/members/${m.id}`}
+                  className="text-sm font-semibold text-slate-900 hover:text-teal-700"
+                >
+                  {m.full_name}
+                </Link>
+                <Link
+                  to={`/members/${m.id}/visit`}
+                  className="min-h-8 px-2 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold inline-flex items-center gap-1"
+                >
+                  <Stethoscope className="w-3 h-3" aria-hidden="true" />
+                  Visit Mode
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Lab Trend Sparkline Card */}
       {trends.length > 0 && <LabTrendCard trends={trends} />}
 
@@ -689,9 +968,11 @@ export function VaultHomePage() {
                     doc={doc}
                     highlightLatest={Boolean(parsedQuery?.wantsLatest && groupIdx === 0 && idx === 0)}
                     isOfflineSaved={pinnedDocIds.has(doc.id)}
+                    isHomePinned={homePins.docIds.includes(doc.id)}
                     selectable={selectMode}
                     selected={selectedIds.includes(doc.id)}
                     onToggleSelect={toggleSelect}
+                    onTogglePin={handleToggleHomePin}
                     onShare={(target) => {
                       setShareDocs([target]);
                       setShareOpen(true);
@@ -708,18 +989,44 @@ export function VaultHomePage() {
           <span>No matching reports found, but matching medicines are shown above.</span>
         </div>
       ) : members.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-3">
-          <Users className="w-10 h-10 text-teal-700 mx-auto" />
-          <h2 className="text-base font-semibold text-slate-900">Add your first family member</h2>
-          <p className="text-sm text-slate-500 max-w-sm mx-auto">
-            Add nicknames like &ldquo;Papa&rdquo; or &ldquo;Mom&rdquo; so finding their reports is easy.
-          </p>
-          <Link
-            to="/members"
-            className="inline-flex min-h-11 px-4 items-center gap-2 rounded-xl bg-teal-700 text-white text-sm font-medium hover:bg-teal-800"
-          >
-            <Users className="w-4 h-4" /> Go to Family
-          </Link>
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-5">
+          <div className="text-center space-y-1.5">
+            <h2 className="text-lg font-bold text-slate-900">Start in 3 simple steps</h2>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              Keep every family report, prescription, and medicine organized in one private place.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Link
+              to="/members"
+              className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 space-y-1.5 hover:bg-teal-50 transition-colors"
+            >
+              <div className="text-xs font-bold text-teal-700">Step 1</div>
+              <div className="text-sm font-semibold text-slate-900">Add a person</div>
+              <p className="text-xs text-slate-600">Add names and nicknames like Papa or Mom.</p>
+            </Link>
+            <Link
+              to="/upload"
+              className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5 hover:border-teal-300 transition-colors"
+            >
+              <div className="text-xs font-bold text-slate-500">Step 2</div>
+              <div className="text-sm font-semibold text-slate-900">Add a report</div>
+              <p className="text-xs text-slate-600">Snap a photo or upload a PDF.</p>
+            </Link>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
+              <div className="text-xs font-bold text-slate-500">Step 3</div>
+              <div className="text-sm font-semibold text-slate-900">Pin what matters</div>
+              <p className="text-xs text-slate-600">Pin key reports and family cards to Home.</p>
+            </div>
+          </div>
+          <div className="text-center">
+            <Link
+              to="/members"
+              className="inline-flex min-h-11 px-5 items-center gap-2 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800"
+            >
+              <Users className="w-4 h-4" /> Add First Family Member
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-3">

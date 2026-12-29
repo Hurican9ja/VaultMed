@@ -1,16 +1,19 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
+  ChevronRight,
   Download,
   HelpCircle,
   Home,
   Moon,
   Pill,
+  Pin,
   Plus,
   Settings,
   ShieldCheck,
   Sun,
   Trash2,
+  UserCircle2,
   Users,
   WifiOff,
   X,
@@ -22,6 +25,7 @@ import { ProfileNamePrompt } from './ProfileNamePrompt';
 import { UserAvatar } from './UserAvatar';
 import { checkServerAiStatus } from '../lib/aiSettings';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
+import { getHomePins, PIN_CHANGE_EVENT } from '../lib/pins';
 import {
   getSavedTextSize,
   getSavedTheme,
@@ -31,6 +35,8 @@ import {
   type TextSizeMode,
   type ThemeMode,
 } from '../lib/theme';
+import { useModalHistory } from '../lib/useAppBack';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -51,7 +57,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [textSize, setTextSizeState] = useState<TextSizeMode>(() => getSavedTextSize());
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
+  const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [homePins, setHomePins] = useState(() => getHomePins(user?.id));
+  const sheetRef = useRef<HTMLDivElement>(null);
   const showContextualInstall = Boolean(installEvent && !installDismissed && recentDocs.length > 0);
+
+  useModalHistory(accountSheetOpen, () => setAccountSheetOpen(false));
+  useFocusTrap(accountSheetOpen, sheetRef);
+
+  useEffect(() => {
+    const syncPins = () => setHomePins(getHomePins(user?.id));
+    syncPins();
+    window.addEventListener(PIN_CHANGE_EVENT, syncPins);
+    return () => window.removeEventListener(PIN_CHANGE_EVENT, syncPins);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!accountSheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [accountSheetOpen]);
 
   useEffect(() => {
     const syncTheme = () => setThemeState(getSavedTheme());
@@ -101,10 +129,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     setInstallEvent(null);
   };
 
+  const pinnedSidebarMembers = homePins.memberIds
+    .map((id) => members.find((m) => m.id === id))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m));
+  const otherSidebarMembers = members.filter((m) => !homePins.memberIds.includes(m.id));
+
   const desktopNavItems = [
     { to: '/', label: 'Home', icon: Home, end: true, badge: 0 },
     { to: '/medicines', label: 'Medicines', icon: Pill, end: false, badge: 0 },
     { to: '/members', label: 'Family', icon: Users, end: false, badge: 0 },
+    { to: '/profiles', label: 'Accounts', icon: UserCircle2, end: false, badge: 0 },
     {
       to: '/trash',
       label: 'Recently Deleted',
@@ -173,33 +207,68 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           {members.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 space-y-1">
-              <div className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Family
-              </div>
-              {members.map((member) => (
-                <NavLink
-                  key={member.id}
-                  to={`/members/${member.id}`}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors min-h-10 ${
-                      isActive
-                        ? 'bg-teal-50 text-teal-800'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`
-                  }
-                >
-                  <span
-                    className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
-                      member.id,
-                    )}`}
-                    aria-hidden="true"
-                  >
-                    {getMemberInitials(member.full_name)}
-                  </span>
-                  <span className="truncate">{member.full_name}</span>
-                </NavLink>
-              ))}
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              {pinnedSidebarMembers.length > 0 && (
+                <div className="space-y-1">
+                  <div className="px-3.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 inline-flex items-center gap-1">
+                    <Pin className="w-3 h-3 text-teal-700" aria-hidden="true" />
+                    Pinned
+                  </div>
+                  {pinnedSidebarMembers.map((member) => (
+                    <NavLink
+                      key={member.id}
+                      to={`/members/${member.id}`}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors min-h-10 ${
+                          isActive
+                            ? 'bg-teal-50 text-teal-800'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`
+                      }
+                    >
+                      <span
+                        className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                          member.id,
+                        )}`}
+                        aria-hidden="true"
+                      >
+                        {getMemberInitials(member.full_name)}
+                      </span>
+                      <span className="truncate">{member.full_name}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+              {otherSidebarMembers.length > 0 && (
+                <div className="space-y-1">
+                  <div className="px-3.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    {pinnedSidebarMembers.length > 0 ? 'All Family' : 'Family'}
+                  </div>
+                  {otherSidebarMembers.map((member) => (
+                    <NavLink
+                      key={member.id}
+                      to={`/members/${member.id}`}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors min-h-10 ${
+                          isActive
+                            ? 'bg-teal-50 text-teal-800'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`
+                      }
+                    >
+                      <span
+                        className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                          member.id,
+                        )}`}
+                        aria-hidden="true"
+                      >
+                        {getMemberInitials(member.full_name)}
+                      </span>
+                      <span className="truncate">{member.full_name}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -229,14 +298,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="p-3 border-t border-slate-100 space-y-2.5">
           <div className="flex items-center gap-1.5">
-            <Link
-              to="/help"
-              className="min-w-10 min-h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100"
-              title="Help & Simple Guide"
-              aria-label="Help and Simple Guide"
-            >
-              <HelpCircle className="w-4 h-4" aria-hidden="true" />
-            </Link>
             <button
               type="button"
               onClick={toggleTextSize}
@@ -322,42 +383,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <span className="font-bold text-sm text-slate-900">VaultMed</span>
           </Link>
-          <div className="flex items-center gap-1.5">
-            {showContextualInstall && (
-              <button
-                type="button"
-                onClick={() => void handleInstall()}
-                className="min-h-10 px-2.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" /> Install
-              </button>
-            )}
-            <Link
-              to="/help"
-              className="min-w-10 min-h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100"
-              title="Help & Simple Guide"
-              aria-label="Help and Simple Guide"
-            >
-              <HelpCircle className="w-4 h-4" aria-hidden="true" />
-            </Link>
-            <button
-              type="button"
-              onClick={toggleTextSize}
-              aria-pressed={textSize === 'large'}
-              title={textSize === 'large' ? 'Switch to normal text size' : 'Switch to larger text'}
-              aria-label={textSize === 'large' ? 'Switch to normal text size' : 'Switch to larger text'}
-              className={`min-w-10 min-h-10 px-2 rounded-xl border text-xs font-bold flex items-center justify-center cursor-pointer ${
-                textSize === 'large'
-                  ? 'border-teal-700 bg-teal-50 text-teal-900'
-                  : 'border-slate-200 text-slate-700'
-              }`}
-            >
-              {textSize === 'large' ? 'A+' : 'A'}
-            </button>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={toggleTheme}
-              className="min-w-10 min-h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
+              className="min-w-11 min-h-11 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
               title={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
               aria-label={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
             >
@@ -367,23 +397,150 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Moon className="w-4 h-4" />
               )}
             </button>
-            {user?.id && (
-              <Link
-                to={`/profiles/${user.id}`}
-                aria-label="Open your profile"
-                title="Your profile"
-                className="min-w-10 min-h-10 flex items-center justify-center rounded-full"
-              >
-                <UserAvatar
-                  profile={{ avatar_path: null, avatar_url: myGoogleAvatar }}
-                  seedId={user.id}
-                  name={myName}
-                  size="xs"
-                />
-              </Link>
-            )}
+            <button
+              type="button"
+              onClick={() => setAccountSheetOpen(true)}
+              aria-label="Open account and quick menu"
+              title="Account and quick menu"
+              className="min-w-11 min-h-11 flex items-center justify-center rounded-full cursor-pointer"
+            >
+              <UserAvatar
+                profile={{ avatar_path: null, avatar_url: myGoogleAvatar }}
+                seedId={user?.id ?? 'account'}
+                name={myName}
+                size="xs"
+              />
+            </button>
           </div>
         </div>
+
+        {/* Mobile Quick Account Sheet */}
+        {accountSheetOpen && (
+          <div
+            className="md:hidden fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 print:hidden"
+            onClick={() => setAccountSheetOpen(false)}
+          >
+            <div
+              ref={sheetRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Account and quick actions"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-slate-200 bg-white shadow-2xl p-4 pb-safe space-y-3"
+            >
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-3 min-w-0">
+                  <UserAvatar
+                    profile={{ avatar_path: null, avatar_url: myGoogleAvatar }}
+                    seedId={user?.id ?? 'account'}
+                    name={myName}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 truncate">{myName}</div>
+                    {user?.email && myName !== user.email && (
+                      <div className="text-xs text-slate-500 truncate">{user.email}</div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAccountSheetOpen(false)}
+                  aria-label="Close menu"
+                  className="min-w-10 min-h-10 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {user?.id && (
+                  <Link
+                    to={`/profiles/${user.id}`}
+                    onClick={() => setAccountSheetOpen(false)}
+                    className="min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800"
+                  >
+                    <span className="flex items-center gap-3">
+                      <UserCircle2 className="w-5 h-5 text-teal-700" aria-hidden="true" />
+                      Your Profile &amp; Uploads
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  </Link>
+                )}
+                <Link
+                  to="/profiles"
+                  onClick={() => setAccountSheetOpen(false)}
+                  className="min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800"
+                >
+                  <span className="flex items-center gap-3">
+                    <Users className="w-5 h-5 text-slate-500" aria-hidden="true" />
+                    All Family Accounts
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => toggleTextSize()}
+                  aria-pressed={textSize === 'large'}
+                  className="w-full min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-5 text-center font-bold text-slate-600">
+                      {textSize === 'large' ? 'A+' : 'A'}
+                    </span>
+                    Text Size
+                  </span>
+                  <span className="text-xs font-semibold text-teal-700">
+                    {textSize === 'large' ? 'Large' : 'Normal'}
+                  </span>
+                </button>
+                <Link
+                  to="/help"
+                  onClick={() => setAccountSheetOpen(false)}
+                  className="min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800"
+                >
+                  <span className="flex items-center gap-3">
+                    <HelpCircle className="w-5 h-5 text-slate-500" aria-hidden="true" />
+                    Help &amp; Simple Guide
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                </Link>
+                {trashSupported && (
+                  <Link
+                    to="/trash"
+                    onClick={() => setAccountSheetOpen(false)}
+                    className="min-h-12 px-3 rounded-xl hover:bg-slate-100 flex items-center justify-between text-sm font-medium text-slate-800"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Trash2 className="w-5 h-5 text-slate-500" aria-hidden="true" />
+                      Recently Deleted
+                    </span>
+                    {trashCount > 0 ? (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold tabular-nums">
+                        {trashCount}
+                      </span>
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                    )}
+                  </Link>
+                )}
+                {showContextualInstall && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountSheetOpen(false);
+                      void handleInstall();
+                    }}
+                    className="w-full min-h-12 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer mt-1"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    Install VaultMed App
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Offline Status Banner */}
         {isOffline && (

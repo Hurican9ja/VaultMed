@@ -48,6 +48,8 @@
           if (bg && /^#[0-9a-f]{6}$/i.test(bg)) {
             d.style.backgroundColor = bg;
             d.style.setProperty('--vm-canvas', bg);
+            var metas = document.querySelectorAll('meta[name="theme-color"]');
+            for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', bg);
           } else if (isDark) {
             d.style.backgroundColor = '#0c0e13';
           }
