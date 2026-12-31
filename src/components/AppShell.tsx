@@ -125,10 +125,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const desktopNavItems = [
     { to: '/', label: 'Home', icon: Home, end: true, badge: 0, pill: '' },
-    { to: '/files', label: 'Files', icon: FolderKanban, end: false, badge: 0, pill: 'Beta' },
     { to: '/medicines', label: 'Medicines', icon: Pill, end: false, badge: 0, pill: '' },
     { to: '/members', label: 'Family', icon: Users, end: false, badge: 0, pill: '' },
-    { to: '/profiles', label: 'Accounts', icon: UserCircle2, end: false, badge: 0, pill: '' },
     {
       to: '/trash',
       label: 'Recently Deleted',
@@ -370,8 +368,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content */}
       <main id="main-content" className="flex-1 md:pl-64 pb-24 md:pb-8">
-        {/* Mobile Top Bar (Floating Frosted Chrome) */}
-        <div className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-2.5 vm-floating-chrome border-b border-[var(--vm-border)] pt-safe print:hidden">
+        {/* Mobile Top Bar (Solid opaque surface) */}
+        <div
+          className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 border-b border-[var(--vm-border)] pt-safe print:hidden"
+          style={{ backgroundColor: 'var(--vm-surface)' }}
+        >
           <Link to="/" className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-teal-700 text-white flex items-center justify-center">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
@@ -570,10 +571,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      {/* Mobile Bottom Nav with Elevated Center Add Report Button (Floating Frosted Chrome) */}
+      {/* Mobile Bottom Nav with Elevated Center Add Report Button (Solid opaque surface) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 vm-floating-chrome border-t border-[var(--vm-border)] z-30 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)] print:hidden"
+        className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--vm-border)] z-30 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.08)] print:hidden"
+        style={{ backgroundColor: 'var(--vm-surface)' }}
       >
         <div className="grid grid-cols-5 items-end gap-1 px-1.5 pt-1.5">
           <NavLink

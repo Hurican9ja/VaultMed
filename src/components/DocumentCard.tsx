@@ -421,7 +421,7 @@ export function DocumentCard({
                           ) : (
                             <Pin className="w-4 h-4 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
                           )}
-                          <span>{isHomePinned ? 'Unpin from Home' : 'Pin to Home'}</span>
+                          <span>{isHomePinned ? 'Remove Hospital Pin' : 'Pin for Hospital'}</span>
                         </button>
                       )}
                     </motion.div>

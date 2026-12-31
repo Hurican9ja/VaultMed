@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Calendar,
   CalendarPlus,
-  Download,
   Globe,
   Loader2,
   Lock,
@@ -20,7 +19,6 @@ import {
   Trash2,
   User,
   Users,
-  WifiOff,
 } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { DocumentViewer } from '../components/DocumentViewer';
@@ -46,7 +44,6 @@ import {
 } from '../lib/offlineCache';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { formatDocDate } from '../lib/search';
-import { downloadFilesToDevice } from '../lib/share';
 import { inferDocVisibility } from '../lib/spaces';
 import { removeStorageFiles } from '../lib/storage';
 import { supabase } from '../lib/supabase';
@@ -84,7 +81,6 @@ export function DocumentDetailPage() {
   const [homePinned, setHomePinned] = useState<boolean>(() =>
     id ? isDocPinnedOnHome(getHomePins(user?.id), id) : false,
   );
-  const [downloading, setDownloading] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -147,42 +143,40 @@ export function DocumentDetailPage() {
     };
   }, [id, isOffline]);
 
-  const handleDownloadToDevice = async () => {
-    if (!doc || (doc.files?.length ?? 0) === 0) return;
-    setDownloading(true);
-    try {
-      const map = new Map(members.map((m) => [m.id, m.full_name]));
-      const result = await downloadFilesToDevice([doc], map);
-      toast({
-        message: result.zipped
-          ? `Downloaded ${result.count} files as ZIP.`
-          : `Downloaded ${result.count} ${result.count === 1 ? 'file' : 'files'} to your device.`,
-        tone: 'success',
-      });
-    } catch (err) {
-      toast({ message: toFriendlyErrorMessage(err, 'Could not download files.'), tone: 'error' });
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const handleTogglePin = async () => {
+  const handleTogglePinForHospital = async () => {
     if (!doc) return;
+    const isCurrentlyPinned = homePinned || pinned;
     setPinBusy(true);
     try {
-      if (pinned) {
-        await unpinDocumentOffline(doc.id, user?.id);
-        setPinned(false);
-        void refreshPinnedIds();
-        toast({ message: 'Removed encrypted offline copy.', tone: 'info' });
+      if (isCurrentlyPinned) {
+        if (homePinned) {
+          const res = togglePinnedDoc(user?.id, doc.id);
+          setHomePinned(res.pinned);
+        } else {
+          setHomePinned(false);
+        }
+        if (pinned) {
+          await unpinDocumentOffline(doc.id, user?.id).catch(() => {});
+          setPinned(false);
+          void refreshPinnedIds();
+        }
+        toast({ message: 'Removed from Hospital Pins.', tone: 'info' });
       } else {
-        await pinDocumentOffline(doc, user?.id);
-        setPinned(true);
-        void refreshPinnedIds();
-        toast({ message: 'Saved encrypted offline for hospital visits!', tone: 'success' });
+        if (!homePinned) {
+          const res = togglePinnedDoc(user?.id, doc.id);
+          setHomePinned(res.pinned);
+        }
+        if (!isOffline && (doc.files?.length ?? 0) > 0 && !pinned) {
+          await pinDocumentOffline(doc, user?.id);
+          setPinned(true);
+          void refreshPinnedIds();
+          toast({ message: 'Pinned & saved offline for hospital visits!', tone: 'success' });
+        } else {
+          toast({ message: 'Pinned for hospital visits.', tone: 'success' });
+        }
       }
     } catch (err) {
-      toast({ message: toFriendlyErrorMessage(err, 'Could not save offline copy.'), tone: 'error' });
+      toast({ message: toFriendlyErrorMessage(err, 'Could not update offline copy.'), tone: 'error' });
     } finally {
       setPinBusy(false);
     }
@@ -350,62 +344,31 @@ export function DocumentDetailPage() {
             type="button"
             onClick={() => setShareOpen(true)}
             className="min-h-11 px-3 sm:px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+            title="Share via WhatsApp, create temporary link, or download files"
           >
             <Share2 className="w-4 h-4" aria-hidden="true" />
-            <span>Share</span>
+            <span>Share / Download</span>
           </button>
           <button
             type="button"
-            disabled={downloading || (doc.files?.length ?? 0) === 0}
-            onClick={() => void handleDownloadToDevice()}
-            className="min-h-11 px-3 sm:px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-            title="Download files directly to your device"
-          >
-            {downloading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4" aria-hidden="true" />
-            )}
-            <span>Download</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const res = togglePinnedDoc(user?.id, doc.id);
-              setHomePinned(res.pinned);
-              toast({
-                message: res.pinned ? 'Pinned to Home!' : 'Unpinned from Home.',
-                tone: 'info',
-              });
-            }}
-            aria-pressed={homePinned}
-            className={`min-h-11 px-3 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              homePinned
-                ? 'border-[var(--vm-accent)] bg-[var(--vm-surface)] text-[var(--vm-accent-fg)]'
-                : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
-            }`}
-            title="Pin this important report to the top of Home"
-          >
-            {homePinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
-            <span>{homePinned ? 'Pinned' : 'Pin'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={pinBusy || (doc.files?.length ?? 0) === 0}
-            onClick={() => void handleTogglePin()}
-            className={`min-h-11 px-3 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-              pinned
+            disabled={pinBusy}
+            onClick={() => void handleTogglePinForHospital()}
+            aria-pressed={homePinned || pinned}
+            className={`min-h-11 px-3 sm:px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+              homePinned || pinned
                 ? 'border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] text-[var(--vm-emerald-fg)]'
                 : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
             }`}
-            title="Save a copy on this phone so you can open it without internet"
+            title="Pin to Home and keep an encrypted copy ready offline for hospital visits"
           >
             {pinBusy ? (
               <Loader2 className="w-4 h-4 animate-spin" />
+            ) : homePinned || pinned ? (
+              <PinOff className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <WifiOff className="w-4 h-4" aria-hidden="true" />
+              <Pin className="w-4 h-4" aria-hidden="true" />
             )}
-            <span>{pinned ? 'Saved Offline' : 'Offline'}</span>
+            <span>{homePinned || pinned ? 'Pinned (Offline)' : 'Pin for Hospital'}</span>
           </button>
           <Link
             to={`/documents/${doc.id}/edit`}

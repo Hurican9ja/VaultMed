@@ -1433,6 +1433,21 @@ export function SettingsPage() {
           <ChevronRight className="w-5 h-5 text-teal-700 shrink-0" aria-hidden="true" />
         </Link>
 
+        <Link
+          to="/files"
+          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
+        >
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900">
+              Try File Explorer View <span className="text-xs font-medium text-teal-700">(Beta)</span>
+            </div>
+            <div className="text-xs text-slate-500">
+              Experimental folder view saved only on this device.
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
+        </Link>
+
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 text-xs text-slate-600 space-y-3 leading-relaxed">
           <h2 className="text-sm font-semibold text-slate-900">Install as a Phone App</h2>
           <p>

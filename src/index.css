@@ -140,17 +140,15 @@ p {
   text-wrap: pretty;
 }
 
-/* Subtle frosted glass strictly for floating chrome (sticky bar, bottom nav, floating bars) */
+/* Opaque theme-native floating chrome (solid surface — zero text bleed-through on mobile & dark themes) */
 .vm-floating-chrome {
-  background-color: color-mix(in srgb, var(--vm-surface) 84%, transparent);
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  background-color: var(--vm-surface);
+  background-image: none;
 }
 
 .vm-floating-canvas {
-  background-color: color-mix(in srgb, var(--vm-canvas) 86%, transparent);
-  backdrop-filter: blur(12px) saturate(125%);
-  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  background-color: var(--vm-canvas);
+  background-image: none;
 }
 
 .vm-card-surface {

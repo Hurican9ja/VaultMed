@@ -246,7 +246,7 @@ export function MemberDetailPage() {
             className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Stethoscope className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
-            <span>Visit Mode</span>
+            <span>Show Doctor</span>
           </Link>
           <Link
             to={`/upload?member=${member.id}`}

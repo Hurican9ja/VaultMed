@@ -1150,9 +1150,7 @@ export function UploadPage() {
               {isEdit ? 'Edit Report' : 'Add a Report'}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--vm-text-secondary)] mt-0.5">
-              {aiReady
-                ? 'Take a photo or choose a PDF — details are filled in for you.'
-                : 'Take a photo or choose a PDF to keep it safe.'}
+              1. Pick photo or PDF · 2. Choose who it&apos;s for · 3. Save.
             </p>
           </div>
         </div>
@@ -1877,7 +1875,7 @@ export function UploadPage() {
                     }`}
                   >
                     <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                    Public
+                    Everyone
                   </button>
                   {(canCreateSpace || Boolean(mySpaceState?.personalSpaceId)) && (
                     <button
@@ -1894,8 +1892,8 @@ export function UploadPage() {
                     >
                       <Users className="w-3.5 h-3.5" aria-hidden="true" />
                       {mySpaceState && mySpaceState.spaceMembers.length > 0
-                        ? `Space (${mySpaceState.spaceMembers.length})`
-                        : 'Space'}
+                        ? `My Circle (${mySpaceState.spaceMembers.length})`
+                        : 'My Circle'}
                     </button>
                   )}
                   <button
@@ -1911,7 +1909,7 @@ export function UploadPage() {
                     }`}
                   >
                     <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    Private
+                    Only Me
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-500">

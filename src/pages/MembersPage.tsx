@@ -435,7 +435,7 @@ export function MembersPage() {
                       className="min-h-11 text-xs font-medium text-slate-600 hover:text-teal-700 inline-flex items-center gap-1"
                     >
                       <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
-                      Visit Mode
+                      Show Doctor
                     </Link>
                   </div>
                   <Link

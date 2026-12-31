@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarClock,
+  CalendarPlus,
   CheckSquare,
   Download,
   FileText,
-  LayoutGrid,
-  List,
   Loader2,
   Pill,
   Pin,
@@ -23,12 +22,9 @@ import {
 } from 'lucide-react';
 import { DocumentCard } from '../components/DocumentCard';
 import { FilterBar } from '../components/FilterBar';
-import { HomeBentoHub } from '../components/HomeBentoHub';
 import { LabTrendCard } from '../components/LabTrendCard';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
-import { SegmentedControl } from '../components/ui';
-import { VisualReportTile } from '../components/VisualReportTile';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import {
@@ -40,7 +36,7 @@ import { downloadFollowUpIcs } from '../lib/calendar';
 import { DOC_TYPE_SHORT, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
-import { pinDocumentOffline } from '../lib/offlineCache';
+import { pinDocumentOffline, unpinDocumentOffline } from '../lib/offlineCache';
 import { getHomePins, PIN_CHANGE_EVENT, togglePinnedDoc } from '../lib/pins';
 import {
   extractLabTrends,
@@ -50,7 +46,7 @@ import {
 import { formatDocDate, groupDocumentsByMonth } from '../lib/search';
 import { downloadFilesToDevice } from '../lib/share';
 import { askVaultAi, type VaultQaAnswer } from '../lib/vaultQa';
-import type { MedicineRecord, SearchDocumentRow, SearchFilters } from '../lib/types';
+import type { DocType, MedicineRecord, SearchDocumentRow, SearchFilters } from '../lib/types';
 
 const EMPTY_FILTERS: SearchFilters = {
   query: '',
@@ -62,14 +58,14 @@ const EMPTY_FILTERS: SearchFilters = {
   dateTo: null,
 };
 
-const QUICK_PROMPTS = [
-  { label: 'Latest Reports', query: 'latest lab' },
-  { label: 'Sugar', query: 'sugar' },
-  { label: 'Eyes', query: 'eye drops' },
-  { label: 'Next Visits', query: 'follow-up' },
+const QUICK_CATEGORY_PILLS: ReadonlyArray<{ value: DocType | null; label: string }> = [
+  { value: null, label: 'All' },
+  { value: 'lab', label: 'Labs' },
+  { value: 'prescription', label: 'Rx' },
+  { value: 'scan', label: 'Scans' },
+  { value: 'discharge', label: 'Discharge' },
+  { value: 'bill', label: 'Bills' },
 ];
-
-const HOME_FEED_VIEW_KEY = 'vaultmed_home_feed_view_v1';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -78,14 +74,31 @@ function getGreeting(): string {
   return 'Good evening';
 }
 
-function getFirstName(fullName: unknown, email: unknown): string {
+function getFirstName(fullName: unknown): string {
   if (typeof fullName === 'string' && fullName.trim()) {
     return fullName.trim().split(/\s+/)[0]!;
   }
-  if (typeof email === 'string' && email.includes('@')) {
-    return '';
-  }
   return '';
+}
+
+function daysUntil(isoDate: string): string {
+  const today = new Date();
+  const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const target = Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1);
+  const diff = Math.round((target - start) / 86_400_000);
+  if (diff <= 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  return `In ${diff} days`;
+}
+
+function monthDayBadge(isoDate: string): { month: string; day: string } {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1));
+  return {
+    month: dt.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase(),
+    day: String(dt.getUTCDate()),
+  };
 }
 
 export function VaultHomePage() {
@@ -103,23 +116,6 @@ export function VaultHomePage() {
   } = useVaultCache();
 
   const [homePins, setHomePins] = useState(() => getHomePins(user?.id));
-  const [savingOfflinePinId, setSavingOfflinePinId] = useState<string | null>(null);
-  const [feedView, setFeedView] = useState<'cards' | 'gallery'>(() => {
-    try {
-      return localStorage.getItem(HOME_FEED_VIEW_KEY) === 'gallery' ? 'gallery' : 'cards';
-    } catch {
-      return 'cards';
-    }
-  });
-
-  const changeFeedView = (next: 'cards' | 'gallery') => {
-    setFeedView(next);
-    try {
-      localStorage.setItem(HOME_FEED_VIEW_KEY, next);
-    } catch {
-      // ignore storage quota errors
-    }
-  };
 
   useEffect(() => {
     const sync = () => setHomePins(getHomePins(user?.id));
@@ -127,8 +123,6 @@ export function VaultHomePage() {
     window.addEventListener(PIN_CHANGE_EVENT, sync);
     return () => window.removeEventListener(PIN_CHANGE_EVENT, sync);
   }, [user?.id]);
-
-  const [offlineOnly, setOfflineOnly] = useState(false);
 
   // Multi-select & Share state
   const [selectMode, setSelectMode] = useState(false);
@@ -238,76 +232,58 @@ export function VaultHomePage() {
     recentDocs,
   ]);
 
-  const visibleResults = useMemo(() => {
-    if (!offlineOnly) return results;
-    return results.filter((d) => pinnedDocIds.has(d.id));
-  }, [results, offlineOnly, pinnedDocIds]);
-
-  const trends = useMemo(() => extractLabTrends(visibleResults), [visibleResults]);
-  const monthGroups = useMemo(() => groupDocumentsByMonth(visibleResults), [visibleResults]);
+  const trends = useMemo(() => extractLabTrends(results), [results]);
+  const monthGroups = useMemo(() => groupDocumentsByMonth(results), [results]);
   const memberNameById = useMemo(
     () => new Map(members.map((m) => [m.id, m.full_name])),
     [members],
   );
 
-  const pinnedHomeDocs = useMemo(
-    () =>
-      homePins.docIds
-        .map((id) => recentDocs.find((d) => d.id === id && !d.deleted_at))
-        .filter((d): d is SearchDocumentRow => Boolean(d)),
-    [homePins.docIds, recentDocs],
-  );
+  // Unified hospital pins: any report pinned on Home OR saved offline
+  const hospitalPinnedDocs = useMemo(() => {
+    const ids = new Set<string>([...homePins.docIds, ...Array.from(pinnedDocIds)]);
+    return recentDocs.filter((d) => !d.deleted_at && ids.has(d.id));
+  }, [homePins.docIds, pinnedDocIds, recentDocs]);
 
-  const matchingPeople = useMemo(() => {
-    const q = debouncedQuery.trim().toLowerCase();
-    if (!q || q.length < 2) return [];
-    return members
-      .filter((m) => {
-        const inName = m.full_name.toLowerCase().includes(q);
-        const inAlias = (m.aliases ?? []).some((a) => a.toLowerCase().includes(q));
-        const inCond = (m.conditions ?? []).some((c) => c.toLowerCase().includes(q));
-        return inName || inAlias || inCond;
-      })
-      .slice(0, 4);
-  }, [debouncedQuery, members]);
+  const orderedMembers = useMemo(() => {
+    return [...members].sort((a, b) => {
+      const aPin = homePins.memberIds.includes(a.id) ? 0 : 1;
+      const bPin = homePins.memberIds.includes(b.id) ? 0 : 1;
+      if (aPin !== bPin) return aPin - bPin;
+      return a.full_name.localeCompare(b.full_name);
+    });
+  }, [members, homePins.memberIds]);
 
-  const handleToggleHomePin = (doc: SearchDocumentRow) => {
-    const res = togglePinnedDoc(user?.id, doc.id);
-    setHomePins(res.pins);
-    if (res.pinned && !pinnedDocIds.has(doc.id) && !isOffline && (doc.files?.length ?? 0) > 0) {
-      toast({
-        message: 'Pinned to Home!',
-        tone: 'success',
-        actionLabel: 'Save Offline',
-        onAction: () => {
-          void pinDocumentOffline(doc, user?.id)
-            .then(() => {
-              void refreshPinnedIds();
-              toast({ message: 'Also saved encrypted offline.', tone: 'success' });
-            })
-            .catch(() => {});
-        },
-      });
-    } else {
-      toast({
-        message: res.pinned ? 'Pinned to Home.' : 'Unpinned from Home.',
-        tone: 'info',
-      });
+  const handleTogglePinForHospital = async (doc: SearchDocumentRow) => {
+    const isCurrentlyPinned = homePins.docIds.includes(doc.id) || pinnedDocIds.has(doc.id);
+    if (isCurrentlyPinned) {
+      if (homePins.docIds.includes(doc.id)) {
+        const res = togglePinnedDoc(user?.id, doc.id);
+        setHomePins(res.pins);
+      }
+      if (pinnedDocIds.has(doc.id)) {
+        await unpinDocumentOffline(doc.id, user?.id).catch(() => {});
+        void refreshPinnedIds();
+      }
+      toast({ message: 'Removed from Hospital Pins.', tone: 'info' });
+      return;
     }
-  };
 
-  const handleSavePinOffline = async (doc: SearchDocumentRow) => {
-    if (!user?.id || isOffline) return;
-    setSavingOfflinePinId(doc.id);
-    try {
-      await pinDocumentOffline(doc, user.id);
-      void refreshPinnedIds();
-      toast({ message: 'Saved encrypted offline!', tone: 'success' });
-    } catch (err) {
-      toast({ message: toFriendlyErrorMessage(err, 'Could not save offline copy.'), tone: 'error' });
-    } finally {
-      setSavingOfflinePinId(null);
+    if (!homePins.docIds.includes(doc.id)) {
+      const res = togglePinnedDoc(user?.id, doc.id);
+      setHomePins(res.pins);
     }
+    if (!isOffline && (doc.files?.length ?? 0) > 0 && !pinnedDocIds.has(doc.id)) {
+      try {
+        await pinDocumentOffline(doc, user?.id);
+        void refreshPinnedIds();
+        toast({ message: 'Pinned & saved offline for hospital visits!', tone: 'success' });
+        return;
+      } catch {
+        // Still pinned to Home even if offline copy fails
+      }
+    }
+    toast({ message: 'Pinned for hospital visits.', tone: 'success' });
   };
 
   const nextVisitDoc = useMemo(() => {
@@ -387,8 +363,8 @@ export function VaultHomePage() {
   };
 
   const selectedDocs = useMemo(
-    () => visibleResults.filter((d) => selectedIds.includes(d.id)),
-    [visibleResults, selectedIds],
+    () => results.filter((d) => selectedIds.includes(d.id)),
+    [results, selectedIds],
   );
 
   const handleBulkDownload = async () => {
@@ -409,39 +385,33 @@ export function VaultHomePage() {
     }
   };
 
-  const firstName = getFirstName(user?.user_metadata?.full_name, user?.email);
+  const firstName = getFirstName(user?.user_metadata?.full_name);
   const greeting = firstName ? `${getGreeting()}, ${firstName}` : getGreeting();
   const activeDocsCount = recentDocs.filter((d) => !d.deleted_at).length;
-  const activeMedsCount = cachedMedicines.filter((m) => m.active).length;
-
-  const showBento = !hasFilters && !offlineOnly && members.length > 0 && activeDocsCount > 0;
+  const activeMeds = useMemo(() => cachedMedicines.filter((m) => m.active), [cachedMedicines]);
+  const visitBadge = nextVisitDoc?.follow_up_date ? monthDayBadge(nextVisitDoc.follow_up_date) : null;
 
   return (
     <div className={`space-y-6 ${selectMode ? 'pb-24 md:pb-16' : ''}`}>
-      {/* Warm Personal Hero Header */}
+      {/* Header */}
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1 min-w-0">
+        <div className="space-y-0.5 min-w-0">
           <h1 className="text-2xl sm:text-3xl font-bold text-[var(--vm-text)] leading-tight text-balance">
             {greeting}
           </h1>
-          <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] tabular-nums">
+          <p className="text-xs sm:text-sm text-[var(--vm-text-muted)]">
             {activeDocsCount > 0
-              ? `${activeDocsCount} ${activeDocsCount === 1 ? 'record' : 'records'} · ${members.length} ${
-                  members.length === 1 ? 'person' : 'people'
-                }${activeMedsCount > 0 ? ` · ${activeMedsCount} active ${activeMedsCount === 1 ? 'med' : 'meds'}` : ''}`
-              : 'Your private family health hub — ready whenever you need it.'}
+              ? 'Search, open a family member, or pick a recent report below.'
+              : 'Keep every family report and medicine in one simple place.'}
           </p>
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <Link
-            to="/upload"
-            className="hidden sm:inline-flex min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold items-center gap-2 shadow-xs transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-            Add Report
-          </Link>
-        </div>
+        <Link
+          to="/upload"
+          className="hidden sm:inline-flex min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold items-center gap-2 shadow-xs transition-colors whitespace-nowrap"
+        >
+          <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+          Add Report
+        </Link>
       </header>
 
       {/* Pending Access Request Banner (Admin only) */}
@@ -460,15 +430,15 @@ export function VaultHomePage() {
         </Link>
       )}
 
-      {/* Floating Pill Search Bar (Always Easy to Reach) */}
-      <div className="sticky top-[65px] md:top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 vm-floating-canvas space-y-2.5">
+      {/* ZONE 1: One Simple Search Bar (solid opaque sticky on desktop; scrolls cleanly under header on phones) */}
+      <div className="md:sticky md:top-0 z-20 md:py-2 bg-[var(--vm-canvas)] space-y-2">
         <div className="flex items-center gap-1.5 rounded-2xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] pl-4 pr-1.5 py-1.5 shadow-[var(--vm-card-shadow)] focus-within:border-[var(--vm-accent)] focus-within:ring-2 focus-within:ring-teal-600/20 transition-[border-color,box-shadow] duration-150">
           <Search className="w-5 h-5 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
           <input
             type="search"
             value={filters.query}
             onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
-            placeholder="Search a name, test, doctor, or medicine…"
+            placeholder="Search a name, test, or medicine…"
             aria-label="Search health records"
             className="flex-1 min-w-0 min-h-10 !border-0 !shadow-none !bg-transparent px-1.5 text-sm sm:text-base focus:!outline-none focus:!ring-0"
           />
@@ -501,7 +471,7 @@ export function VaultHomePage() {
               disabled={askingAi}
               onClick={() => void handleAskAi()}
               className="shrink-0 min-h-10 px-3 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
-              title="Answer using only matching records with clickable citations"
+              title="Answer using only saved reports"
             >
               {askingAi ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -513,199 +483,141 @@ export function VaultHomePage() {
           )}
         </div>
 
-        {(showAdvanced || hasActiveSearchOrFilter) && (
+        {showAdvanced && (
           <FilterBar
             members={members}
             filters={filters}
             showAdvanced={showAdvanced}
             onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-            onReset={() => {
-              setFilters(EMPTY_FILTERS);
-              setOfflineOnly(false);
-            }}
+            onReset={() => setFilters(EMPTY_FILTERS)}
           />
-        )}
-
-        {!showAdvanced &&
-          (filters.docType || filters.condition || filters.testTag || filters.dateFrom || filters.dateTo) && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              {filters.docType && (
-                <button
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, docType: null }))}
-                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  {DOC_TYPE_SHORT[filters.docType]}
-                  <X className="w-3 h-3" aria-hidden="true" />
-                </button>
-              )}
-              {filters.condition && (
-                <button
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, condition: null }))}
-                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  {filters.condition}
-                  <X className="w-3 h-3" aria-hidden="true" />
-                </button>
-              )}
-              {filters.testTag && (
-                <button
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, testTag: null }))}
-                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  Test: {filters.testTag}
-                  <X className="w-3 h-3" aria-hidden="true" />
-                </button>
-              )}
-              {(filters.dateFrom || filters.dateTo) && (
-                <button
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, dateFrom: null, dateTo: null }))}
-                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer tabular-nums whitespace-nowrap"
-                >
-                  {filters.dateFrom || 'Any'} → {filters.dateTo || 'Now'}
-                  <X className="w-3 h-3" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          )}
-
-        {!hasFilters && !loading && results.length === 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-xs text-[var(--vm-text-muted)] shrink-0 mr-1">Try:</span>
-            {QUICK_PROMPTS.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => setFilters((prev) => ({ ...prev, query: chip.query }))}
-                className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-border)] hover:border-[var(--vm-accent-border)] text-xs font-medium text-[var(--vm-text-secondary)] cursor-pointer whitespace-nowrap"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
         )}
       </div>
 
-      {/* Vibrant Bento Health Hub (Overview + Family Cards + Category Shelf) */}
-      {showBento && (
-        <HomeBentoHub
-          members={members}
-          recentDocs={recentDocs}
-          medicines={cachedMedicines}
-          pinnedMemberIds={homePins.memberIds}
-          pinnedDocIds={pinnedDocIds}
-          nextVisitDoc={nextVisitDoc}
-          activeDocType={filters.docType}
-          activeMemberId={filters.memberId}
-          onSelectDocType={(docType) => setFilters((prev) => ({ ...prev, docType }))}
-          onSelectMember={(memberId) => setFilters((prev) => ({ ...prev, memberId }))}
-          onAddCalendar={handleAddCalendar}
-        />
+      {/* Upcoming Visit Card (only shown when a follow-up is scheduled soon) */}
+      {!hasFilters && nextVisitDoc && nextVisitDoc.follow_up_date && visitBadge && (
+        <section className="rounded-3xl border border-[var(--vm-amber-border)] bg-[var(--vm-amber-bg)] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-[var(--vm-card-shadow)]">
+          <Link to={`/documents/${nextVisitDoc.id}`} className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-amber-border)] flex flex-col items-center justify-center shrink-0">
+              <span className="text-xs font-bold leading-none text-[var(--vm-amber-fg)]">
+                {visitBadge.month}
+              </span>
+              <span className="text-lg font-bold leading-tight tabular-nums text-[var(--vm-text)]">
+                {visitBadge.day}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--vm-amber-fg)] inline-flex items-center gap-1">
+                <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Upcoming Visit · {daysUntil(nextVisitDoc.follow_up_date)}
+              </div>
+              <div className="text-sm sm:text-base font-bold text-[var(--vm-text)] truncate">
+                {nextVisitDoc.member_name}
+                {nextVisitDoc.doctor_name ? ` — ${nextVisitDoc.doctor_name}` : ''}
+              </div>
+            </div>
+          </Link>
+          <button
+            type="button"
+            onClick={() => handleAddCalendar(nextVisitDoc)}
+            className="min-h-10 px-3.5 rounded-xl border border-[var(--vm-amber-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-amber-bg-strong)] text-xs font-semibold text-[var(--vm-text)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <CalendarPlus className="w-4 h-4 text-[var(--vm-amber-fg)] shrink-0" aria-hidden="true" />
+            Add to Calendar
+          </button>
+        </section>
       )}
 
-      {/* Pinned Reports Spotlight Shelf */}
-      {!hasFilters && !offlineOnly && pinnedHomeDocs.length > 0 && (
-        <section className="space-y-2.5" aria-label="Pinned Reports">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)]">
-            <Pin className="w-3.5 h-3.5 text-[var(--vm-accent-text)]" aria-hidden="true" />
-            <span>Pinned Reports</span>
+      {/* ZONE 2: Your Family (1 tap opens their unified page) */}
+      {!hasFilters && orderedMembers.length > 0 && (
+        <section className="space-y-2.5" aria-label="Your Family">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[var(--vm-text)]">Your Family</h2>
+            <Link
+              to="/members"
+              className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline whitespace-nowrap"
+            >
+              See all →
+            </Link>
           </div>
           <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1">
-            {pinnedHomeDocs.map((doc) => {
-              const offlineSaved = pinnedDocIds.has(doc.id);
+            {orderedMembers.map((m) => {
+              const medCount = activeMeds.filter((med) => med.member_id === m.id).length;
+              const isPinned = homePins.memberIds.includes(m.id);
               return (
-                <div
-                  key={doc.id}
-                  className="shrink-0 w-64 rounded-2xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-3.5 flex flex-col justify-between gap-2.5"
+                <Link
+                  key={m.id}
+                  to={`/members/${m.id}`}
+                  className="shrink-0 w-48 sm:w-52 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-accent-border)] shadow-[var(--vm-card-shadow)] p-3.5 flex items-center gap-3 transition-[border-color,transform] duration-150 hover:-translate-y-0.5"
                 >
-                  <Link to={`/documents/${doc.id}`} className="space-y-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2 py-0.5 rounded-lg bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold whitespace-nowrap">
-                        {DOC_TYPE_SHORT[doc.doc_type]}
+                  <span
+                    className={`relative w-11 h-11 rounded-2xl border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                      m.id,
+                    )}`}
+                    aria-hidden="true"
+                  >
+                    {getMemberInitials(m.full_name)}
+                    {isPinned && (
+                      <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-border)] flex items-center justify-center text-[var(--vm-accent-text)] shadow-xs">
+                        <Pin className="w-2.5 h-2.5" aria-hidden="true" />
                       </span>
-                      <span className="text-xs text-[var(--vm-text-muted)] tabular-nums whitespace-nowrap">
-                        {formatDocDate(doc.doc_date)}
-                      </span>
-                    </div>
-                    <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
-                      {doc.clinic_name || doc.doctor_name || doc.test_tags[0] || doc.condition_tags[0] || 'Medical Record'}
-                    </div>
-                    <div className="text-xs text-[var(--vm-text-muted)] truncate">{doc.member_name}</div>
-                  </Link>
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--vm-border)]">
-                    {offlineSaved ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--vm-emerald-fg)] whitespace-nowrap">
-                        <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Offline ready
-                      </span>
-                    ) : !isOffline && (doc.files?.length ?? 0) > 0 ? (
-                      <button
-                        type="button"
-                        disabled={savingOfflinePinId === doc.id}
-                        onClick={() => void handleSavePinOffline(doc)}
-                        className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                      >
-                        <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        {savingOfflinePinId === doc.id ? 'Saving…' : 'Keep offline'}
-                      </button>
-                    ) : (
-                      <span className="text-xs text-[var(--vm-text-muted)]">Pinned</span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleHomePin(doc)}
-                      aria-label="Unpin report from Home"
-                      className="text-xs font-medium text-[var(--vm-text-muted)] hover:text-[var(--vm-text)] cursor-pointer whitespace-nowrap"
-                    >
-                      Unpin
-                    </button>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
+                      {m.full_name}
+                    </div>
+                    <div className="text-xs text-[var(--vm-text-muted)] tabular-nums truncate">
+                      {medCount} active {medCount === 1 ? 'med' : 'meds'}
+                    </div>
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>
         </section>
       )}
 
-      {/* Screen-reader live result count */}
-      {!loading && (
-        <div className="sr-only" aria-live="polite">
-          Showing {visibleResults.length} {visibleResults.length === 1 ? 'report' : 'reports'}
-        </div>
-      )}
-
-      {/* Offline / Intent Info Row */}
-      {(usedOffline || (parsedQuery && (parsedQuery.inferredMemberName || parsedQuery.displayTokens.length > 0))) &&
-        !loading && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--vm-text-muted)]">
-            {usedOffline && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--vm-amber-bg)] border border-[var(--vm-amber-border)] text-[var(--vm-amber-fg)] font-medium">
-                <WifiOff className="w-3.5 h-3.5" /> Searching saved offline reports
-              </span>
-            )}
-            {parsedQuery?.inferredMemberName && !filters.memberId && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] font-medium">
-                For: {parsedQuery.inferredMemberName}
-              </span>
-            )}
-            {parsedQuery && parsedQuery.displayTokens.length > 0 && (
-              <span>
-                Showing <span className="tabular-nums font-medium">{visibleResults.length}</span>{' '}
-                {visibleResults.length === 1 ? 'report' : 'reports'} for:{' '}
-                {parsedQuery.displayTokens.map((t) => (
-                  <span
-                    key={t}
-                    className="inline-block mr-1 px-1.5 py-0.5 rounded bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] font-medium"
-                  >
-                    {t}
-                  </span>
-                ))}
-              </span>
-            )}
+      {/* Pinned for Hospital (only visible when user has pinned something) */}
+      {!hasFilters && hospitalPinnedDocs.length > 0 && (
+        <section className="space-y-2.5" aria-label="Pinned for Hospital">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--vm-text)]">
+            <Pin className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
+            <span>Pinned for Hospital</span>
           </div>
-        )}
+          <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1">
+            {hospitalPinnedDocs.map((doc) => {
+              const savedOffline = pinnedDocIds.has(doc.id);
+              return (
+                <Link
+                  key={doc.id}
+                  to={`/documents/${doc.id}`}
+                  className="shrink-0 w-60 rounded-2xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-3.5 flex flex-col justify-between gap-2 hover:border-[var(--vm-accent)] transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded-lg bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
+                      {DOC_TYPE_SHORT[doc.doc_type]}
+                    </span>
+                    {savedOffline && (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--vm-emerald-fg)]">
+                        <WifiOff className="w-3.5 h-3.5" aria-hidden="true" /> Offline
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
+                      {doc.clinic_name || doc.doctor_name || doc.test_tags[0] || 'Medical Record'}
+                    </div>
+                    <div className="text-xs text-[var(--vm-text-secondary)] truncate tabular-nums">
+                      {doc.member_name} · {formatDocDate(doc.doc_date)}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Grounded Ask VaultMed AI Answer Card */}
       {(aiAnswer || aiError || askingAi) && (
@@ -727,16 +639,13 @@ export function VaultHomePage() {
               <X className="w-4 h-4" />
             </button>
           </div>
-
           {askingAi && (
             <div className="flex items-center gap-2 text-xs text-[var(--vm-accent-fg)]">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Checking matching records and medicines…
+              Checking saved reports…
             </div>
           )}
-
           {aiError && <p className="text-xs text-[var(--vm-rose-fg)]">{aiError}</p>}
-
           {aiAnswer && (
             <>
               <p className="text-sm text-[var(--vm-text)] leading-relaxed">{aiAnswer.answer}</p>
@@ -766,14 +675,14 @@ export function VaultHomePage() {
         </section>
       )}
 
-      {/* Matching Active Medicines Strip */}
+      {/* Matching Medicines (only when searching) */}
       {matchedMeds.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--vm-text-muted)] uppercase tracking-wide">
-              <Pill className="w-3.5 h-3.5 text-[var(--vm-accent-text)]" aria-hidden="true" />
-              Matching Medicines ({matchedMeds.length})
-            </div>
+            <h2 className="text-sm font-bold text-[var(--vm-text)] inline-flex items-center gap-1.5">
+              <Pill className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
+              Medicines ({matchedMeds.length})
+            </h2>
             <Link to="/medicines" className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline">
               Open Meds
             </Link>
@@ -783,27 +692,11 @@ export function VaultHomePage() {
               <Link
                 key={med.id}
                 to="/medicines"
-                className={`shrink-0 min-w-[190px] max-w-[240px] rounded-2xl border p-3.5 bg-[var(--vm-surface)] hover:border-[var(--vm-accent-border)] transition-colors ${
-                  med.active ? 'border-[var(--vm-border)]' : 'border-dashed border-[var(--vm-border-strong)] opacity-75'
-                }`}
+                className="shrink-0 min-w-[190px] rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] p-3.5 hover:border-[var(--vm-accent-border)] transition-colors"
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-semibold text-[var(--vm-text)] truncate">
-                    {med.brand_name}
-                  </span>
-                  {!med.active && (
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--vm-subtle)] text-[var(--vm-text-muted)]">
-                      Past
-                    </span>
-                  )}
-                </div>
-                {med.generic_salt && (
-                  <p className="text-xs text-[var(--vm-text-muted)] truncate mt-0.5">{med.generic_salt}</p>
-                )}
-                <div className="flex flex-wrap items-center gap-1 mt-1.5 text-xs text-[var(--vm-text-secondary)]">
-                  <span>{memberNameById.get(med.member_id) ?? 'Family'}</span>
-                  <span>·</span>
-                  <span>{MEDICINE_FORM_LABEL[med.form] ?? med.form}</span>
+                <div className="text-xs font-semibold text-[var(--vm-text)] truncate">{med.brand_name}</div>
+                <div className="text-xs text-[var(--vm-text-muted)] truncate mt-0.5">
+                  {memberNameById.get(med.member_id) ?? 'Family'} · {MEDICINE_FORM_LABEL[med.form] ?? med.form}
                 </div>
               </Link>
             ))}
@@ -811,47 +704,14 @@ export function VaultHomePage() {
         </section>
       )}
 
-      {/* Matching Family Health Cards above search results */}
-      {matchingPeople.length > 0 && !loading && (
-        <section className="space-y-2" aria-label="Matching family members">
-          <div className="text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)]">
-            Matching People
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {matchingPeople.map((m) => (
-              <div
-                key={m.id}
-                className="inline-flex items-center gap-2 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 py-2"
-              >
-                <span
-                  className={`w-7 h-7 rounded-full border text-xs font-bold flex items-center justify-center ${getMemberAvatarTone(
-                    m.id,
-                  )}`}
-                  aria-hidden="true"
-                >
-                  {getMemberInitials(m.full_name)}
-                </span>
-                <Link
-                  to={`/members/${m.id}`}
-                  className="text-sm font-semibold text-[var(--vm-text)] hover:text-[var(--vm-accent-text)]"
-                >
-                  {m.full_name}
-                </Link>
-                <Link
-                  to={`/members/${m.id}/visit`}
-                  className="min-h-8 px-2.5 rounded-lg bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1"
-                >
-                  <Stethoscope className="w-3 h-3" aria-hidden="true" />
-                  Visit Mode
-                </Link>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Lab Trend Sparkline Card (when searching/filtering a numeric lab) */}
+      {trends.length > 0 && hasFilters && <LabTrendCard trends={trends} />}
 
-      {/* Lab Trend Sparkline Card */}
-      {trends.length > 0 && <LabTrendCard trends={trends} />}
+      {usedOffline && !loading && (
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--vm-amber-bg)] border border-[var(--vm-amber-border)] text-[var(--vm-amber-fg)] text-xs font-medium">
+          <WifiOff className="w-3.5 h-3.5" aria-hidden="true" /> Showing saved offline reports
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-[var(--vm-rose-border)] bg-[var(--vm-rose-bg)] p-3 text-sm text-[var(--vm-rose-fg)]">
@@ -859,111 +719,95 @@ export function VaultHomePage() {
         </div>
       )}
 
-      {/* Feed Toolbar: Title · Offline pill · Cards|Gallery Switcher · Select */}
-      {(visibleResults.length > 0 || offlineOnly || pinnedDocIds.size > 0) && !loading && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-sm font-bold text-[var(--vm-text)]">
-              {hasFilters ? 'Matching Reports' : 'Recent Records'}
-            </h2>
-            <span className="text-xs font-medium text-[var(--vm-text-muted)] tabular-nums">
-              {visibleResults.length}
-            </span>
-            {(isOffline || pinnedDocIds.size > 0) && (
-              <button
-                type="button"
-                onClick={() => setOfflineOnly((v) => !v)}
-                aria-pressed={offlineOnly}
-                className={`min-h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
-                  offlineOnly
-                    ? 'bg-[var(--vm-accent)] text-[var(--vm-on-accent)] border-[var(--vm-accent)]'
-                    : 'bg-[var(--vm-surface)] text-[var(--vm-text-secondary)] border-[var(--vm-border)] hover:border-[var(--vm-accent-border)]'
-                }`}
-              >
-                <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Offline ({pinnedDocIds.size})
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {visibleResults.length > 0 && (
-              <SegmentedControl
-                layoutId="home-feed-view"
-                ariaLabel="Report layout"
-                size="sm"
-                value={feedView}
-                onChange={changeFeedView}
-                options={[
-                  { value: 'cards', label: 'Cards', icon: <List className="w-3.5 h-3.5" aria-hidden="true" /> },
-                  { value: 'gallery', label: 'Gallery', icon: <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" /> },
-                ]}
-              />
-            )}
-            {visibleResults.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectMode((s) => !s);
-                  setSelectedIds([]);
-                }}
-                className={`min-h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
-                  selectMode
-                    ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)]'
-                    : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
-                }`}
-              >
-                <CheckSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{selectMode ? 'Cancel' : 'Select'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Results */}
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Loading records">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 space-y-3 animate-pulse"
+      {/* ZONE 3: Recent Reports (simple 1-tap category pills) */}
+      <section className="space-y-3" aria-label="Reports">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <h2 className="text-sm font-bold text-[var(--vm-text)]">
+            {hasFilters ? `Matching Reports (${results.length})` : 'Recent Reports'}
+          </h2>
+          {results.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode((s) => !s);
+                setSelectedIds([]);
+              }}
+              className={`min-h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                selectMode
+                  ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)]'
+                  : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
+              }`}
             >
-              <div className="flex items-center gap-2">
-                <div className="h-5 w-14 rounded-lg bg-[var(--vm-subtle)]" />
-                <div className="h-4 w-24 rounded bg-[var(--vm-subtle)]" />
-              </div>
-              <div className="h-5 w-3/4 rounded bg-[var(--vm-subtle)]" />
-              <div className="h-4 w-1/2 rounded bg-[var(--vm-subtle)]" />
-            </div>
-          ))}
+              <CheckSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{selectMode ? 'Cancel' : 'Select'}</span>
+            </button>
+          )}
         </div>
-      ) : visibleResults.length > 0 ? (
-        <div className="space-y-6">
-          {monthGroups.map((group, groupIdx) => (
-            <section key={group.key} className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)] whitespace-nowrap">
-                  {group.label}
-                </h3>
-                <div className="h-px flex-1 bg-[var(--vm-border)]" />
-              </div>
 
-              {feedView === 'gallery' ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5">
-                  {group.docs.map((doc) => (
-                    <VisualReportTile
-                      key={doc.id}
-                      doc={doc}
-                      isOfflineSaved={pinnedDocIds.has(doc.id)}
-                      isHomePinned={homePins.docIds.includes(doc.id)}
-                      selectable={selectMode}
-                      selected={selectedIds.includes(doc.id)}
-                      onToggleSelect={toggleSelect}
-                    />
-                  ))}
+        {/* Simple 1-Tap Category Pills */}
+        {(activeDocsCount > 0 || filters.docType) && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {QUICK_CATEGORY_PILLS.map((pill) => {
+              const active = filters.docType === pill.value;
+              return (
+                <button
+                  key={pill.label}
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, docType: pill.value }))}
+                  className={`shrink-0 min-h-10 px-4 rounded-full border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--vm-accent)] text-[var(--vm-on-accent)] border-[var(--vm-accent)]'
+                      : 'bg-[var(--vm-surface)] text-[var(--vm-text-secondary)] border-[var(--vm-border)] hover:border-[var(--vm-accent-border)]'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => setFilters(EMPTY_FILTERS)}
+                className="shrink-0 min-h-10 px-3 rounded-full border border-[var(--vm-border)] text-xs font-medium text-[var(--vm-text-muted)] hover:text-[var(--vm-text)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" /> Clear
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Screen-reader live result count */}
+        {!loading && (
+          <div className="sr-only" aria-live="polite">
+            Showing {results.length} {results.length === 1 ? 'report' : 'reports'}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="space-y-3" aria-label="Loading records">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 space-y-3 animate-pulse"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="h-5 w-14 rounded-lg bg-[var(--vm-subtle)]" />
+                  <div className="h-4 w-24 rounded bg-[var(--vm-subtle)]" />
                 </div>
-              ) : (
+                <div className="h-5 w-2/3 rounded bg-[var(--vm-subtle)]" />
+              </div>
+            ))}
+          </div>
+        ) : results.length > 0 ? (
+          <div className="space-y-6">
+            {monthGroups.map((group, groupIdx) => (
+              <div key={group.key} className="space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)] whitespace-nowrap">
+                    {group.label}
+                  </h3>
+                  <div className="h-px flex-1 bg-[var(--vm-border)]" />
+                </div>
                 <div className="space-y-3">
                   {group.docs.map((doc, idx) => (
                     <DocumentCard
@@ -971,11 +815,11 @@ export function VaultHomePage() {
                       doc={doc}
                       highlightLatest={Boolean(parsedQuery?.wantsLatest && groupIdx === 0 && idx === 0)}
                       isOfflineSaved={pinnedDocIds.has(doc.id)}
-                      isHomePinned={homePins.docIds.includes(doc.id)}
+                      isHomePinned={homePins.docIds.includes(doc.id) || pinnedDocIds.has(doc.id)}
                       selectable={selectMode}
                       selected={selectedIds.includes(doc.id)}
                       onToggleSelect={toggleSelect}
-                      onTogglePin={handleToggleHomePin}
+                      onTogglePin={(target) => void handleTogglePinForHospital(target)}
                       onShare={(target) => {
                         setShareDocs([target]);
                         setShareOpen(true);
@@ -983,96 +827,59 @@ export function VaultHomePage() {
                     />
                   ))}
                 </div>
-              )}
-            </section>
-          ))}
-        </div>
-      ) : matchedMeds.length > 0 ? (
-        <div className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 text-xs text-[var(--vm-text-muted)] flex items-center gap-2">
-          <CalendarClock className="w-4 h-4 text-[var(--vm-accent-text)] shrink-0" />
-          <span>No matching reports found, but matching medicines are shown above.</span>
-        </div>
-      ) : members.length === 0 ? (
-        <div className="bg-[var(--vm-surface)] rounded-3xl border border-[var(--vm-border)] p-6 sm:p-8 space-y-5 shadow-[var(--vm-card-shadow)]">
-          <div className="text-center space-y-1.5">
-            <h2 className="text-lg font-bold text-[var(--vm-text)] text-balance">Start in 3 simple steps</h2>
-            <p className="text-sm text-[var(--vm-text-muted)] max-w-md mx-auto">
-              Keep every family report, prescription, and medicine organized in one private place.
-            </p>
+              </div>
+            ))}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Link
-              to="/members"
-              className="rounded-2xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-4 space-y-1.5 hover:border-[var(--vm-accent)] transition-colors"
-            >
-              <div className="text-xs font-bold text-[var(--vm-accent-fg)]">Step 1</div>
-              <div className="text-sm font-semibold text-[var(--vm-text)]">Add a person</div>
-              <p className="text-xs text-[var(--vm-text-secondary)]">Add names and nicknames like Papa or Mom.</p>
-            </Link>
-            <Link
-              to="/upload"
-              className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] p-4 space-y-1.5 hover:border-[var(--vm-accent-border)] transition-colors"
-            >
-              <div className="text-xs font-bold text-[var(--vm-text-muted)]">Step 2</div>
-              <div className="text-sm font-semibold text-[var(--vm-text)]">Add a report</div>
-              <p className="text-xs text-[var(--vm-text-muted)]">Snap a photo or upload a PDF.</p>
-            </Link>
-            <div className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] p-4 space-y-1.5">
-              <div className="text-xs font-bold text-[var(--vm-text-muted)]">Step 3</div>
-              <div className="text-sm font-semibold text-[var(--vm-text)]">Pin what matters</div>
-              <p className="text-xs text-[var(--vm-text-muted)]">Pin key reports and family cards to Home.</p>
+        ) : members.length === 0 ? (
+          <div className="bg-[var(--vm-surface)] rounded-3xl border border-[var(--vm-border)] p-6 sm:p-8 text-center space-y-4 shadow-[var(--vm-card-shadow)]">
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-bold text-[var(--vm-text)] text-balance">
+                Start with 1 simple step
+              </h2>
+              <p className="text-sm text-[var(--vm-text-muted)] max-w-sm mx-auto">
+                Add your first family member (like Mom or Papa), then add their reports.
+              </p>
             </div>
-          </div>
-          <div className="text-center">
             <Link
               to="/members"
               className="inline-flex min-h-11 px-5 items-center gap-2 rounded-xl bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-sm font-semibold hover:bg-[var(--vm-accent-hover)]"
             >
-              <Users className="w-4 h-4" /> Add First Family Member
+              <Users className="w-4 h-4" /> Add Family Member
             </Link>
           </div>
-        </div>
-      ) : (
-        <div className="bg-[var(--vm-surface)] rounded-3xl border border-dashed border-[var(--vm-border-strong)] p-8 text-center space-y-3">
-          <Search className="w-10 h-10 text-[var(--vm-text-muted)] opacity-50 mx-auto" />
-          <h2 className="text-base font-semibold text-[var(--vm-text)]">
-            {offlineOnly
-              ? 'No matching reports saved on this device'
-              : hasFilters
-                ? 'No matching reports'
-                : 'No reports saved yet'}
-          </h2>
-          <p className="text-sm text-[var(--vm-text-muted)] max-w-sm mx-auto">
-            {offlineOnly
-              ? 'Open any report while online and tap Save Offline to keep an encrypted copy here.'
-              : hasFilters
-                ? 'Try removing a filter or searching a simpler word like "sugar" or "eyes".'
-                : 'Tap Add Report to take a photo or upload a PDF of any lab test or prescription.'}
-          </p>
-          {hasFilters || offlineOnly ? (
-            <button
-              type="button"
-              onClick={() => {
-                setFilters(EMPTY_FILTERS);
-                setOfflineOnly(false);
-              }}
-              className="inline-flex min-h-11 px-4 items-center rounded-xl border border-[var(--vm-border)] text-sm font-medium text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle)] cursor-pointer"
-            >
-              Clear search &amp; filters
-            </button>
-          ) : (
-            <Link
-              to="/upload"
-              className="inline-flex min-h-11 px-4 items-center gap-2 rounded-xl bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-sm font-semibold hover:bg-[var(--vm-accent-hover)]"
-            >
-              <PlusCircle className="w-4 h-4" /> Add first report
-            </Link>
-          )}
-        </div>
-      )}
+        ) : (
+          <div className="bg-[var(--vm-surface)] rounded-3xl border border-dashed border-[var(--vm-border-strong)] p-8 text-center space-y-3">
+            <Stethoscope className="w-10 h-10 text-[var(--vm-text-muted)] opacity-50 mx-auto" />
+            <h2 className="text-base font-semibold text-[var(--vm-text)]">
+              {hasFilters ? 'No matching reports' : 'No reports saved yet'}
+            </h2>
+            <p className="text-sm text-[var(--vm-text-muted)] max-w-sm mx-auto">
+              {hasFilters
+                ? 'Try a simpler word like "sugar" or tap Clear.'
+                : 'Tap Add Report to take a photo or choose a PDF.'}
+            </p>
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={() => setFilters(EMPTY_FILTERS)}
+                className="inline-flex min-h-11 px-4 items-center rounded-xl border border-[var(--vm-border)] text-sm font-medium text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle)] cursor-pointer"
+              >
+                Clear search
+              </button>
+            ) : (
+              <Link
+                to="/upload"
+                className="inline-flex min-h-11 px-4 items-center gap-2 rounded-xl bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-sm font-semibold hover:bg-[var(--vm-accent-hover)]"
+              >
+                <PlusCircle className="w-4 h-4" /> Add Report
+              </Link>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Multi-Select Floating Action Bar */}
-      {selectMode && visibleResults.length > 0 && (
+      {selectMode && results.length > 0 && (
         <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl vm-floating-chrome border border-[var(--vm-border)] vm-float-shadow px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-semibold text-[var(--vm-text)] tabular-nums shrink-0">
@@ -1081,15 +888,13 @@ export function VaultHomePage() {
             <button
               type="button"
               onClick={() => {
-                if (selectedDocs.length === visibleResults.length) {
-                  setSelectedIds([]);
-                } else {
-                  setSelectedIds(visibleResults.map((d) => d.id));
-                }
+                setSelectedIds(
+                  selectedDocs.length === results.length ? [] : results.map((d) => d.id),
+                );
               }}
               className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline cursor-pointer shrink-0"
             >
-              {selectedDocs.length === visibleResults.length ? 'Clear' : 'Select All'}
+              {selectedDocs.length === results.length ? 'Clear' : 'Select All'}
             </button>
           </div>
           <div className="flex items-center gap-2 shrink-0">
