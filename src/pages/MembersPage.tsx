@@ -185,21 +185,29 @@ export function MembersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family</h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Patient Health Cards track whose report it is; Accounts show who uploaded it.
-          </p>
+      {/* Vibrant Family Hero */}
+      <header className="rounded-3xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-5 sm:p-6 shadow-[var(--vm-card-shadow)] flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
+            <Users className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight">
+              Family
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--vm-text-secondary)] mt-0.5">
+              Patient Health Cards track whose report it is; Accounts show who uploaded it.
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-            <span className="min-h-9 px-3 rounded-lg bg-white text-teal-800 text-xs font-semibold shadow-xs inline-flex items-center">
+          <div className="inline-flex rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] p-1">
+            <span className="min-h-9 px-3.5 rounded-lg bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center whitespace-nowrap">
               Health Cards
             </span>
             <Link
               to="/profiles"
-              className="min-h-9 px-3 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center"
+              className="min-h-9 px-3.5 rounded-lg text-xs font-medium text-[var(--vm-text-muted)] hover:text-[var(--vm-text)] inline-flex items-center whitespace-nowrap"
             >
               Accounts
             </Link>
@@ -207,12 +215,12 @@ export function MembersPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" /> Add Person
+            <Plus className="w-4 h-4 shrink-0" /> Add Person
           </button>
         </div>
-      </div>
+      </header>
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">

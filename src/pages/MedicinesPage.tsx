@@ -554,36 +554,109 @@ export function MedicinesPage() {
     (m) => !m.active && (!filterMemberId || m.member_id === filterMemberId),
   ).length;
 
+  const morningCount = medicines.filter(
+    (m) => m.active && (!filterMemberId || m.member_id === filterMemberId) && m.timing?.includes('morning'),
+  ).length;
+  const afternoonCount = medicines.filter(
+    (m) => m.active && (!filterMemberId || m.member_id === filterMemberId) && m.timing?.includes('afternoon'),
+  ).length;
+  const nightCount = medicines.filter(
+    (m) => m.active && (!filterMemberId || m.member_id === filterMemberId) && m.timing?.includes('night'),
+  ).length;
+
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Medicines</h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Take a photo of the medicine pack or type it in. You pick the times yourself.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {activeCount > 0 && (
+      {/* Vibrant Emerald Medicines Hero */}
+      <header className="rounded-3xl border border-[var(--vm-emerald-border)] bg-[var(--vm-emerald-bg)] p-5 sm:p-6 shadow-[var(--vm-card-shadow)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] flex items-center justify-center shrink-0 shadow-xs">
+              <Pill className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight">
+                Medicines
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--vm-text-secondary)] mt-0.5 tabular-nums">
+                {activeCount} taking now · {pastCount} stopped · you set timings yourself
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {activeCount > 0 && (
+              <button
+                type="button"
+                onClick={handleShareMedList}
+                className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Share active medicines list"
+              >
+                <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Share List</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleShareMedList}
-              className="min-h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              title="Share active medicines list"
+              onClick={openCreate}
+              className="min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
             >
-              <Share2 className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Share List</span>
+              <Plus className="w-4 h-4 shrink-0" /> Add Medicine
             </button>
-          )}
-          <button
-            type="button"
-            onClick={openCreate}
-            className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Add Medicine
-          </button>
+          </div>
         </div>
-      </div>
+
+        {activeCount > 0 && (
+          <div className="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('active');
+                setViewMode('routine');
+              }}
+              className="rounded-2xl border border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] p-3 text-left flex items-center gap-2.5 cursor-pointer hover:border-[var(--vm-accent-border)] transition-colors"
+            >
+              <Sun className="w-4 h-4 text-[var(--vm-amber-fg)] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-base font-bold text-[var(--vm-text)] tabular-nums leading-none">
+                  {morningCount}
+                </div>
+                <div className="text-xs text-[var(--vm-text-muted)] mt-0.5 truncate">Morning</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('active');
+                setViewMode('routine');
+              }}
+              className="rounded-2xl border border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] p-3 text-left flex items-center gap-2.5 cursor-pointer hover:border-[var(--vm-accent-border)] transition-colors"
+            >
+              <Sunset className="w-4 h-4 text-[var(--vm-amber-fg)] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-base font-bold text-[var(--vm-text)] tabular-nums leading-none">
+                  {afternoonCount}
+                </div>
+                <div className="text-xs text-[var(--vm-text-muted)] mt-0.5 truncate">Afternoon</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('active');
+                setViewMode('routine');
+              }}
+              className="rounded-2xl border border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] p-3 text-left flex items-center gap-2.5 cursor-pointer hover:border-[var(--vm-accent-border)] transition-colors"
+            >
+              <Moon className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-base font-bold text-[var(--vm-text)] tabular-nums leading-none">
+                  {nightCount}
+                </div>
+                <div className="text-xs text-[var(--vm-text-muted)] mt-0.5 truncate">Night</div>
+              </div>
+            </button>
+          </div>
+        )}
+      </header>
 
       {/* Member Filter & Taking Now / Stopped Tabs */}
       <div className="space-y-3">
@@ -1073,24 +1146,24 @@ export function MedicinesPage() {
                       />
                     </a>
                   ) : (
-                    <div className="shrink-0 w-12 h-12 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+                    <div className="shrink-0 w-12 h-12 rounded-2xl bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] flex items-center justify-center">
                       <Pill className="w-5 h-5" />
                     </div>
                   )}
 
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="font-semibold text-slate-900 text-base leading-tight">
+                      <h3 className="font-semibold text-[var(--vm-text)] text-base leading-tight">
                         {med.brand_name}
                       </h3>
                       {med.strength && (
-                        <span className="text-xs font-medium text-slate-600">{med.strength}</span>
+                        <span className="text-xs font-medium text-[var(--vm-text-secondary)]">{med.strength}</span>
                       )}
                     </div>
                     {med.generic_salt && (
-                      <p className="text-xs text-slate-600 mt-0.5">{med.generic_salt}</p>
+                      <p className="text-xs text-[var(--vm-text-secondary)] mt-0.5">{med.generic_salt}</p>
                     )}
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="text-xs text-[var(--vm-text-muted)] mt-1">
                       {memberNameById.get(med.member_id) ?? 'Family'} ·{' '}
                       {MEDICINE_FORM_LABEL[med.form] ?? med.form}
                     </p>
@@ -1119,7 +1192,7 @@ export function MedicinesPage() {
 
               <div className="flex flex-wrap gap-1.5">
                 {med.condition_tag && (
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] text-xs font-medium">
                     {med.condition_tag}
                   </span>
                 )}
@@ -1128,13 +1201,20 @@ export function MedicinesPage() {
                   .map((t) => (
                     <span
                       key={t}
-                      className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-medium capitalize"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] text-xs font-medium capitalize"
                     >
+                      {t === 'morning' ? (
+                        <Sun className="w-3 h-3" aria-hidden="true" />
+                      ) : t === 'afternoon' ? (
+                        <Sunset className="w-3 h-3" aria-hidden="true" />
+                      ) : (
+                        <Moon className="w-3 h-3" aria-hidden="true" />
+                      )}
                       {t}
                     </span>
                   ))}
                 {med.food_note !== 'none' && (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[var(--vm-amber-bg)] border border-[var(--vm-amber-border)] text-[var(--vm-amber-fg)] text-xs font-medium">
                     {FOOD_NOTE_LABEL[med.food_note]}
                   </span>
                 )}

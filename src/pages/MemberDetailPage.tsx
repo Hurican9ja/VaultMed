@@ -168,38 +168,53 @@ export function MemberDetailPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={goBack}
-            className="print:hidden shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div className="flex items-center gap-3">
-            <span
-              className={`w-11 h-11 rounded-full border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
-                member.id,
-              )}`}
-              aria-hidden="true"
+      {/* Vibrant Health Card Hero */}
+      <header className="rounded-3xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-5 sm:p-6 shadow-[var(--vm-card-shadow)] space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <button
+              type="button"
+              onClick={goBack}
+              className="print:hidden shrink-0 w-11 h-11 rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] flex items-center justify-center text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle)] cursor-pointer"
+              aria-label="Back"
             >
-              {getMemberInitials(member.full_name)}
-            </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <User className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                <span className="text-xs font-medium text-teal-700 uppercase tracking-wide">
-                  Health Card
-                </span>
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <span
+                className={`w-14 h-14 rounded-2xl border text-lg font-bold flex items-center justify-center shrink-0 shadow-xs ${getMemberAvatarTone(
+                  member.id,
+                )}`}
+                aria-hidden="true"
+              >
+                {getMemberInitials(member.full_name)}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-[var(--vm-accent-fg)]" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-[var(--vm-accent-fg)] uppercase tracking-wide">
+                    Health Card
+                  </span>
+                </div>
+                <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] truncate">
+                  {member.full_name}
+                </h1>
+                {member.aliases?.length > 0 && (
+                  <p className="text-xs text-[var(--vm-text-secondary)] truncate">
+                    Also known as: {member.aliases.join(', ')}
+                  </p>
+                )}
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{member.full_name}</h1>
-              {member.aliases?.length > 0 && (
-                <p className="text-xs text-slate-500">Also known as: {member.aliases.join(', ')}</p>
-              )}
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+            <span className="px-3 py-1.5 rounded-xl bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] text-[var(--vm-text)]">
+              {docs.length} {docs.length === 1 ? 'report' : 'reports'}
+            </span>
+            <span className="px-3 py-1.5 rounded-xl bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] text-[var(--vm-text)]">
+              {activeMeds.length} active {activeMeds.length === 1 ? 'med' : 'meds'}
+            </span>
           </div>
         </div>
 
@@ -217,10 +232,10 @@ export function MemberDetailPage() {
               });
             }}
             aria-pressed={homePinned}
-            className={`min-h-11 px-3.5 rounded-xl border text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-11 px-3.5 rounded-xl border text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               homePinned
-                ? 'border-teal-300 bg-teal-50 text-teal-900'
-                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                ? 'border-[var(--vm-accent)] bg-[var(--vm-surface)] text-[var(--vm-accent-fg)]'
+                : 'border-[var(--vm-accent-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
             }`}
           >
             {homePinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
@@ -228,14 +243,14 @@ export function MemberDetailPage() {
           </button>
           <Link
             to={`/members/${member.id}/visit`}
-            className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium inline-flex items-center gap-1.5"
+            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
-            <Stethoscope className="w-4 h-4 text-teal-700" aria-hidden="true" />
+            <Stethoscope className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
             <span>Visit Mode</span>
           </Link>
           <Link
             to={`/upload?member=${member.id}`}
-            className="min-h-11 px-3.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 text-sm font-medium inline-flex items-center gap-1.5"
+            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-accent-fg)] text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Add Report</span>
@@ -270,12 +285,12 @@ export function MemberDetailPage() {
             <span className="hidden sm:inline">Print</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Emergency / Key Conditions & Notes */}
       {(member.conditions?.length > 0 || member.notes) && (
-        <section className="bg-white rounded-2xl border border-rose-200 p-4 space-y-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+        <section className="bg-[var(--vm-rose-bg)] rounded-2xl border border-[var(--vm-rose-border)] p-4 sm:p-5 space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wide text-[var(--vm-rose-fg)]">
             Emergency &amp; Key Info
           </div>
           {member.conditions?.length > 0 && (

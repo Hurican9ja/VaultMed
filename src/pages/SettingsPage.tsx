@@ -19,7 +19,6 @@ import {
   Lock,
   Palette,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   UserPlus,
@@ -32,6 +31,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { SecurityOfflineCard } from '../components/SecurityOfflineCard';
 import { SpacesManagerCard } from '../components/SpacesManagerCard';
 import { useToast } from '../components/ToastProvider';
+import { UserAvatar } from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import {
@@ -545,6 +545,7 @@ export function SettingsPage() {
     title: string;
     subtitle: string;
     icon: typeof Palette;
+    iconTone: string;
     badge?: number;
     keywords: string;
   }> = [
@@ -553,6 +554,7 @@ export function SettingsPage() {
       title: 'Appearance',
       subtitle: `${themeLabel} · ${fontLabel} · ${textSizeLabel}`,
       icon: Palette,
+      iconTone: 'bg-[var(--vm-accent-soft)] border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)]',
       keywords: 'theme dark light color palette font google typography text size large reading accessibility',
     },
     {
@@ -566,6 +568,7 @@ export function SettingsPage() {
           ? `${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'} you can access`
           : 'Private family spaces',
       icon: Users,
+      iconTone: 'bg-[var(--vm-emerald-bg)] border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)]',
       badge: isAdmin ? pendingRequests.length : 0,
       keywords: 'members invite email allowlist admin access request push notification alert space private public visibility',
     },
@@ -574,6 +577,7 @@ export function SettingsPage() {
       title: 'Security & Lock',
       subtitle: `AES-256 offline · ${pinnedDocs.length} saved`,
       icon: Lock,
+      iconTone: 'bg-[var(--vm-rose-bg)] border-[var(--vm-rose-border)] text-[var(--vm-rose-fg)]',
       keywords: 'pin app lock passcode password offline encrypted cache wipe security',
     },
     {
@@ -586,6 +590,7 @@ export function SettingsPage() {
             : 'Gemini ON · add key on server'
           : 'Type Myself (manual)',
       icon: Sparkles,
+      iconTone: 'bg-[var(--vm-amber-bg)] border-[var(--vm-amber-border)] text-[var(--vm-amber-fg)]',
       keywords: 'ai gemini api key quota auto fill extract manual',
     },
     {
@@ -595,6 +600,7 @@ export function SettingsPage() {
         ? `${formatBytes(stats.bytes)} of 1.00 GB · ${trashCount} deleted`
         : 'Space used, backups & trash',
       icon: HardDrive,
+      iconTone: 'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
       keywords: 'storage backup export zip json trash recently deleted restore clear cache quota',
     },
     {
@@ -602,6 +608,7 @@ export function SettingsPage() {
       title: 'Help & Phone Tips',
       subtitle: 'Install app, guides & troubleshooting',
       icon: HelpCircle,
+      iconTone: 'bg-[var(--vm-subtle)] border-[var(--vm-border-strong)] text-[var(--vm-text-secondary)]',
       keywords: 'help guide install pwa android ios iphone ipad share whatsapp',
     },
   ];
@@ -1507,17 +1514,28 @@ export function SettingsPage() {
           {/* Compact Account Card */}
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-              </div>
+              <UserAvatar
+                profile={{
+                  avatar_path: null,
+                  avatar_url:
+                    typeof user?.user_metadata?.avatar_url === 'string'
+                      ? user.user_metadata.avatar_url
+                      : typeof user?.user_metadata?.picture === 'string'
+                        ? user.user_metadata.picture
+                        : null,
+                }}
+                seedId={user?.id ?? 'account'}
+                name={myDisplayName || user?.email || 'Account'}
+                size="sm"
+              />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs text-slate-500">Signed in</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
                       isAdmin
-                        ? 'bg-teal-50 border-teal-200 text-teal-800'
-                        : 'bg-slate-100 border-slate-200 text-slate-700'
+                        ? 'bg-[var(--vm-accent-soft)] border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)]'
+                        : 'bg-[var(--vm-subtle)] border-[var(--vm-border)] text-[var(--vm-text-secondary)]'
                     }`}
                   >
                     {isAdmin ? 'Admin' : 'Family'}
@@ -1527,7 +1545,7 @@ export function SettingsPage() {
                   {myDisplayName || user?.email}
                 </div>
                 {myDisplayName && (
-                  <div className="text-[11px] text-slate-500 truncate">{user?.email}</div>
+                  <div className="text-xs text-slate-500 truncate">{user?.email}</div>
                 )}
               </div>
             </div>
@@ -1638,11 +1656,7 @@ export function SettingsPage() {
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          activeDesktop
-                            ? 'bg-teal-50 text-teal-700 lg:bg-white'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${item.iconTone}`}
                       >
                         <Icon className="w-4 h-4" aria-hidden="true" />
                       </div>
@@ -1652,7 +1666,7 @@ export function SettingsPage() {
                             {item.title}
                           </span>
                           {item.badge !== undefined && item.badge > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[10px] font-bold tabular-nums leading-none">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-xs font-bold tabular-nums leading-none">
                               {item.badge}
                             </span>
                           )}

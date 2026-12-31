@@ -26,6 +26,7 @@ import { FileDropCapture } from '../components/FileDropCapture';
 import { MemberChipPicker } from '../components/MemberChipPicker';
 import { MedicineTagInput, StringTagInput } from '../components/TagInput';
 import { useToast } from '../components/ToastProvider';
+import { SegmentedControl } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { enqueueOfflineUpload, isNetworkUploadFailure } from '../lib/offlineUploadQueue';
@@ -1133,23 +1134,24 @@ export function UploadPage() {
 
   return (
     <div className="space-y-5 pb-20 md:pb-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      {/* Vibrant Upload Hero Header */}
+      <header className="rounded-3xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-5 shadow-[var(--vm-card-shadow)] flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={goBack}
-            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] flex items-center justify-center text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle)] cursor-pointer shrink-0"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight">
               {isEdit ? 'Edit Report' : 'Add a Report'}
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs sm:text-sm text-[var(--vm-text-secondary)] mt-0.5">
               {aiReady
-                ? 'Take a photo or choose a PDF — we fill in the details for you.'
+                ? 'Take a photo or choose a PDF — details are filled in for you.'
                 : 'Take a photo or choose a PDF to keep it safe.'}
             </p>
           </div>
@@ -1157,34 +1159,29 @@ export function UploadPage() {
 
         {!isEdit && (
           <div className="flex flex-col items-start sm:items-end gap-1.5">
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => setMode('single')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  mode === 'single' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                One Report
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('batch')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                  mode === 'batch' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" aria-hidden="true" /> Many Files
-              </button>
-            </div>
-            <p className="text-[11px] text-slate-500">
+            <SegmentedControl
+              layoutId="upload-mode-tab"
+              ariaLabel="Upload mode"
+              size="sm"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'single', label: 'One Report' },
+                {
+                  value: 'batch',
+                  label: 'Many Files',
+                  icon: <Layers className="w-3.5 h-3.5" aria-hidden="true" />,
+                },
+              ]}
+            />
+            <p className="text-xs text-[var(--vm-text-secondary)]">
               {mode === 'single'
-                ? 'Save pages from one doctor visit together (e.g. a 3-page prescription).'
-                : 'Save each file as its own separate report (e.g. 5 different test PDFs).'}
+                ? 'Save pages from one visit together.'
+                : 'Save each file as its own separate report.'}
             </p>
           </div>
         )}
-      </div>
+      </header>
 
       {shareBanner && (
         <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900 font-medium">

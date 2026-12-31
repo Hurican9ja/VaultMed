@@ -17,6 +17,7 @@ const GUIDE_CARDS = [
   {
     title: 'Save a Lab Report or Prescription',
     icon: Camera,
+    iconBox: 'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
     steps: [
       'Tap Add Report (+ button at bottom on phone, or top-left on computer).',
       'Tap Take Photo or Choose Files to pick your PDF or photo.',
@@ -26,6 +27,7 @@ const GUIDE_CARDS = [
   {
     title: 'Add a Medicine & Pick Times',
     icon: Pill,
+    iconBox: 'bg-[var(--vm-emerald-bg)] border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)]',
     steps: [
       'Open Meds / Medicines and tap + Add Medicine.',
       'Take a photo of the pack or type the Medicine Name.',
@@ -35,15 +37,17 @@ const GUIDE_CARDS = [
   {
     title: 'Find Any Old Report Quickly',
     icon: Search,
+    iconBox: 'bg-[var(--vm-accent-soft)] border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)]',
     steps: [
       'Go to Home and type simple words like "Papa sugar" or "eye drops".',
-      'Tap a family member pill below the search bar to see only their reports.',
-      'Tap the small arrow (↗) on a name to open their full Health Card.',
+      'Tap any colorful Category or Family card to filter in 1 tap.',
+      'Switch between Cards and Gallery views whenever you like.',
     ],
   },
   {
     title: 'Send a Report to a Doctor on WhatsApp',
     icon: Share2,
+    iconBox: 'bg-[var(--vm-amber-bg)] border-[var(--vm-amber-border)] text-[var(--vm-amber-fg)]',
     steps: [
       'Open any report (or tap Share on its card).',
       'Tap Send via WhatsApp / Email / Apps — or tap Copy Temporary Link.',
@@ -53,6 +57,7 @@ const GUIDE_CARDS = [
   {
     title: 'Save a Report for Offline Hospital Visits',
     icon: WifiOff,
+    iconBox: 'bg-[var(--vm-rose-bg)] border-[var(--vm-rose-border)] text-[var(--vm-rose-fg)]',
     steps: [
       'Open an important report while you have internet.',
       'Tap Offline at the top — it changes to Saved Offline.',
@@ -62,6 +67,7 @@ const GUIDE_CARDS = [
   {
     title: 'Recover Something Deleted by Mistake',
     icon: Trash2,
+    iconBox: 'bg-[var(--vm-subtle)] border-[var(--vm-border-strong)] text-[var(--vm-text-secondary)]',
     steps: [
       'When you delete a report or medicine, it goes to Recently Deleted for 30 days.',
       'Open Settings → Storage & Backups → Recently Deleted (or the sidebar link on computer).',
@@ -81,54 +87,44 @@ export function HelpPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-          <HelpCircle className="w-5 h-5" aria-hidden="true" />
-        </div>
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Help &amp; Simple Guide</h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Short, easy steps for using VaultMed on your phone or computer.
-          </p>
-        </div>
-      </div>
-
-      {/* Quick Comfort Card */}
-      <section className="bg-white rounded-2xl border border-teal-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-            <Type className="w-5 h-5" aria-hidden="true" />
+      <header className="rounded-3xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-[var(--vm-card-shadow)]">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
+            <HelpCircle className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Text looking too small?</h2>
-            <p className="text-xs text-slate-500">
-              Make everything easier to read on this phone or computer.
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight">
+              Help &amp; Simple Guide
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--vm-text-secondary)] mt-0.5">
+              Short, easy steps for using VaultMed on your phone or computer.
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={toggleTextSize}
-          className="min-h-11 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold cursor-pointer"
+          className="min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
         >
-          {textSize === 'large' ? 'Switch to Normal Text' : 'Turn On Large Text (A+)'}
+          <Type className="w-4 h-4 shrink-0" aria-hidden="true" />
+          {textSize === 'large' ? 'Normal Text' : 'Large Text (A+)'}
         </button>
-      </section>
+      </header>
 
       {/* 6 How-To Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {GUIDE_CARDS.map(({ title, icon: Icon, steps }) => (
+        {GUIDE_CARDS.map(({ title, icon: Icon, iconBox, steps }) => (
           <section
             key={title}
-            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3"
+            className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] shadow-[var(--vm-card-shadow)] p-5 space-y-3"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                <Icon className="w-4 h-4" aria-hidden="true" />
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${iconBox}`}>
+                <Icon className="w-5 h-5" aria-hidden="true" />
               </div>
-              <h2 className="text-sm font-semibold text-slate-900 leading-snug">{title}</h2>
+              <h2 className="text-sm sm:text-base font-semibold text-[var(--vm-text)] leading-snug">{title}</h2>
             </div>
-            <ol className="space-y-1.5 text-xs sm:text-sm text-slate-700 list-decimal list-inside leading-relaxed">
+            <ol className="space-y-2 text-xs sm:text-sm text-[var(--vm-text-secondary)] list-decimal list-inside leading-relaxed">
               {steps.map((step) => (
                 <li key={step}>{step}</li>
               ))}

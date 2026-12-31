@@ -340,7 +340,7 @@ export function ProfilePage() {
       </div>
 
       {/* Profile Header Card */}
-      <section className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <section className="rounded-3xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-5 sm:p-6 shadow-[var(--vm-card-shadow)] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
           <div className="relative w-fit shrink-0">
             <UserAvatar

@@ -49,36 +49,38 @@ export function ProfilesDirectoryPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <header className="rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-card-shadow)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={goBack}
-            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] flex items-center justify-center text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle-hover)] cursor-pointer shrink-0"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family Accounts</h1>
-            <p className="text-xs sm:text-sm text-slate-500">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight">
+              Family Accounts
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--vm-text-muted)]">
               Browse profiles and search reports uploaded by each family member.
             </p>
           </div>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+        <div className="inline-flex rounded-xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] p-1">
           <Link
             to="/members"
-            className="min-h-9 px-3 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center"
+            className="min-h-9 px-3.5 rounded-lg text-xs font-medium text-[var(--vm-text-muted)] hover:text-[var(--vm-text)] inline-flex items-center whitespace-nowrap"
           >
             Health Cards
           </Link>
-          <span className="min-h-9 px-3 rounded-lg bg-white text-teal-800 text-xs font-semibold shadow-xs inline-flex items-center">
+          <span className="min-h-9 px-3.5 rounded-lg bg-[var(--vm-surface)] text-[var(--vm-accent-fg)] text-xs font-semibold shadow-xs inline-flex items-center whitespace-nowrap">
             Accounts
           </span>
         </div>
-      </div>
+      </header>
 
       {!supported ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-2 text-xs text-amber-900">
@@ -159,29 +161,29 @@ export function ProfilesDirectoryPage() {
                             {displayName}
                           </span>
                           {isMe && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
                               You
                             </span>
                           )}
                           <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
                               profile.role === 'admin'
-                                ? 'bg-teal-50 border-teal-200 text-teal-800'
-                                : 'bg-slate-100 border-slate-200 text-slate-600'
+                                ? 'bg-[var(--vm-accent-soft)] border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)]'
+                                : 'bg-[var(--vm-subtle)] border-[var(--vm-border)] text-[var(--vm-text-secondary)]'
                             }`}
                           >
                             {profile.role === 'admin' ? 'Admin' : 'Family'}
                           </span>
                         </div>
                         {profile.bio && (
-                          <div className="text-xs text-slate-600 truncate mt-0.5">{profile.bio}</div>
+                          <div className="text-xs text-[var(--vm-text-secondary)] truncate mt-0.5">{profile.bio}</div>
                         )}
-                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        <div className="text-xs text-[var(--vm-text-muted)] truncate mt-0.5">
                           {profile.email}
                         </div>
                         {!profile.show_uploads_on_profile && !isMe && (
-                          <div className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 mt-1">
-                            <Lock className="w-3 h-3" aria-hidden="true" /> Uploads private
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-[var(--vm-text-muted)] mt-1">
+                            <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Uploads private
                           </div>
                         )}
                       </div>

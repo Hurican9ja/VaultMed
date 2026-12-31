@@ -20,12 +20,14 @@ import {
   Trash2,
   User,
   Users,
+  WifiOff,
 } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
 import { Badge, LabFlagIcon } from '../components/ui';
+import { DOC_TYPE_VISUAL } from '../components/VisualReportTile';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
@@ -268,25 +270,36 @@ export function DocumentDetailPage() {
 
   const readabilityInfo = READABILITY_OPTIONS.find((r) => r.value === doc.readability);
   const labValues = doc.lab_values ?? [];
+  const docVisual = DOC_TYPE_VISUAL[doc.doc_type] ?? DOC_TYPE_VISUAL.other;
+  const DocTypeIcon = docVisual.icon;
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* Category-Tinted Hero Header */}
+      <header
+        className={`rounded-3xl border ${docVisual.border} ${docVisual.softBg} p-5 shadow-[var(--vm-card-shadow)] space-y-4`}
+      >
+        <div className="flex items-start gap-3.5 min-w-0">
           <button
             type="button"
             onClick={goBack}
-            className="shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+            className="shrink-0 w-11 h-11 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] flex items-center justify-center text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle)] cursor-pointer"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div className="min-w-0">
+          <div
+            className={`hidden sm:flex shrink-0 w-12 h-12 rounded-2xl border ${docVisual.border} bg-[var(--vm-surface)] ${docVisual.iconFg} items-center justify-center shadow-xs`}
+            aria-hidden="true"
+          >
+            <DocTypeIcon className="w-6 h-6" strokeWidth={1.85} />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">
+              <span className={`px-2.5 py-0.5 rounded-lg bg-[var(--vm-surface)] border ${docVisual.border} ${docVisual.iconFg} text-xs font-semibold`}>
                 {DOC_TYPE_LABEL[doc.doc_type]}
               </span>
-              <span className="inline-flex items-center gap-1 text-xs text-slate-500 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--vm-text-secondary)] tabular-nums">
                 <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                 {formatDocDate(doc.doc_date)}
               </span>
@@ -297,32 +310,38 @@ export function DocumentDetailPage() {
                 const Icon = vis === 'private' ? Lock : vis === 'space' ? Users : Globe;
                 const cls =
                   vis === 'private'
-                    ? 'bg-slate-100 border-slate-200 text-slate-700'
+                    ? 'bg-[var(--vm-surface)] border-[var(--vm-border)] text-[var(--vm-text-secondary)]'
                     : vis === 'space'
-                      ? 'bg-teal-50 border-teal-200 text-teal-800'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                      ? 'bg-[var(--vm-surface)] border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)]'
+                      : 'bg-[var(--vm-surface)] border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)]';
                 return isOwner ? (
                   <Link
                     to={`/profiles/${user!.id}`}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold hover:opacity-85 ${cls}`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold hover:opacity-85 ${cls}`}
                     title="Manage visibility from Your Profile"
                   >
-                    <Icon className="w-3 h-3" aria-hidden="true" />
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                     {label}
                   </Link>
                 ) : (
                   <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${cls}`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${cls}`}
                   >
-                    <Icon className="w-3 h-3" aria-hidden="true" />
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                     {label}
                   </span>
                 );
               })()}
             </div>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight text-balance">
               {doc.clinic_name || doc.doctor_name || DOC_TYPE_LABEL[doc.doc_type]}
             </h1>
+            {member && (
+              <p className="text-xs sm:text-sm text-[var(--vm-text-secondary)]">
+                For <Link to={`/members/${member.id}`} className="font-semibold hover:underline">{member.full_name}</Link>
+                {doc.doctor_name && doc.clinic_name ? ` · ${doc.doctor_name}` : ''}
+              </p>
+            )}
           </div>
         </div>
 
@@ -330,7 +349,7 @@ export function DocumentDetailPage() {
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className="min-h-11 px-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
           >
             <Share2 className="w-4 h-4" aria-hidden="true" />
             <span>Share</span>
@@ -339,7 +358,7 @@ export function DocumentDetailPage() {
             type="button"
             disabled={downloading || (doc.files?.length ?? 0) === 0}
             onClick={() => void handleDownloadToDevice()}
-            className="min-h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             title="Download files directly to your device"
           >
             {downloading ? (
@@ -360,10 +379,10 @@ export function DocumentDetailPage() {
               });
             }}
             aria-pressed={homePinned}
-            className={`min-h-11 px-3 rounded-xl border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`min-h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               homePinned
-                ? 'border-teal-300 bg-teal-50 text-teal-900'
-                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                ? 'border-[var(--vm-accent)] bg-[var(--vm-surface)] text-[var(--vm-accent-fg)]'
+                : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
             }`}
             title="Pin this important report to the top of Home"
           >
@@ -374,25 +393,23 @@ export function DocumentDetailPage() {
             type="button"
             disabled={pinBusy || (doc.files?.length ?? 0) === 0}
             onClick={() => void handleTogglePin()}
-            className={`min-h-11 px-3 rounded-xl border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+            className={`min-h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
               pinned
-                ? 'border-teal-300 bg-teal-50 text-teal-900'
-                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                ? 'border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] text-[var(--vm-emerald-fg)]'
+                : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
             }`}
             title="Save a copy on this phone so you can open it without internet"
           >
             {pinBusy ? (
               <Loader2 className="w-4 h-4 animate-spin" />
-            ) : pinned ? (
-              <PinOff className="w-4 h-4" />
             ) : (
-              <Pin className="w-4 h-4" />
+              <WifiOff className="w-4 h-4" aria-hidden="true" />
             )}
             <span>{pinned ? 'Saved Offline' : 'Offline'}</span>
           </button>
           <Link
             to={`/documents/${doc.id}/edit`}
-            className="min-h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5"
+            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Pencil className="w-4 h-4" />
             <span>Edit</span>
@@ -401,13 +418,13 @@ export function DocumentDetailPage() {
             type="button"
             disabled={deleting}
             onClick={() => void handleDelete()}
-            className="min-h-11 px-3 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-rose-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-rose-bg)] text-[var(--vm-rose-fg)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
             {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             <span>Delete</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">

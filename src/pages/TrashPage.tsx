@@ -172,20 +172,24 @@ export function TrashPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <header className="rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 shadow-[var(--vm-card-shadow)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={goBack}
-            className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+            className="w-11 h-11 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] flex items-center justify-center text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle-hover)] cursor-pointer shrink-0"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Recently Deleted</h1>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Deleted reports and medicines stay here for 30 days before being removed forever.
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] leading-tight">
+              Recently Deleted
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] mt-0.5 tabular-nums">
+              {totalCount > 0
+                ? `${totalCount} ${totalCount === 1 ? 'item' : 'items'} · safe to restore for 30 days`
+                : 'Deleted reports and medicines stay safe here for 30 days.'}
             </p>
           </div>
         </div>
@@ -195,7 +199,7 @@ export function TrashPage() {
             type="button"
             disabled={busyKey !== null}
             onClick={() => void handleEmptyTrash()}
-            className="min-h-11 px-4 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="min-h-11 px-4 rounded-xl border border-[var(--vm-rose-border)] bg-[var(--vm-rose-bg)] hover:bg-[var(--vm-rose-bg-strong)] text-[var(--vm-rose-fg)] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
             {busyKey === 'empty-all' ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -205,7 +209,7 @@ export function TrashPage() {
             Empty Trash
           </button>
         )}
-      </div>
+      </header>
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
