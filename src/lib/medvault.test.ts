@@ -605,11 +605,11 @@ describe('Phase 5: friendly errors and WhatsApp request links', () => {
 });
 
 describe('Phase 6: 43 theme palettes and Google Fonts helpers', () => {
-  it('loads 43 unique valid palettes excluding Frosted Glass', () => {
-    expect(THEME_PRESETS).toHaveLength(43);
+  it('loads 45 unique valid palettes excluding Frosted Glass', () => {
+    expect(THEME_PRESETS).toHaveLength(45);
     expect(THEME_PRESETS.some((p) => p.name.toLowerCase().includes('frosted'))).toBe(false);
     const ids = new Set(THEME_PRESETS.map((p) => p.id));
-    expect(ids.size).toBe(43);
+    expect(ids.size).toBe(45);
     const hexRe = /^#[0-9a-f]{6}$/i;
     for (const p of THEME_PRESETS) {
       expect(p.background).toMatch(hexRe);

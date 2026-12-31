@@ -15,7 +15,6 @@ import {
   Pin,
   Plus,
   Settings,
-  ShieldCheck,
   Sun,
   Trash2,
   UserCircle2,
@@ -173,9 +172,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 print:hidden">
         <div className="px-5 py-4 flex items-center gap-2.5 border-b border-slate-100">
-          <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-xs shrink-0">
-            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-          </div>
+          <svg
+            className="w-9 h-9 rounded-xl shadow-xs shrink-0"
+            viewBox="0 0 32 32"
+            aria-hidden="true"
+          >
+            <rect width="32" height="32" rx="8.3" fill="#158A9C" />
+            <path
+              fill="#FFFFFF"
+              d="M8.5 8.5C7.12 8.5 6 9.62 6 11V21.5C6 23.16 7.34 24.5 9 24.5H23C24.66 24.5 26 23.16 26 21.5V13.5C26 11.84 24.66 10.5 23 10.5H15.5C14.88 10.5 14.31 10.2 13.96 9.7L13.54 9.1C13.19 8.72 12.69 8.5 12.16 8.5H8.5Z"
+            />
+            <path
+              fill="#F06B60"
+              d="M16 21.7C15.72 21.7 15.46 21.59 15.27 21.4C12.75 19 11.1 17.3 11.1 15.35C11.1 13.86 12.24 12.7 13.68 12.7C14.58 12.7 15.42 13.14 16 13.86C16.58 13.14 17.42 12.7 18.32 12.7C19.76 12.7 20.9 13.86 20.9 15.35C20.9 17.3 19.25 19 16.73 21.4C16.54 21.59 16.28 21.7 16 21.7Z"
+            />
+          </svg>
           <div className="min-w-0">
             <div className="font-bold text-slate-900 leading-tight">VaultMed</div>
             <div className="text-xs text-slate-500">Family Health</div>
@@ -409,9 +420,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           style={{ backgroundColor: 'var(--vm-surface)' }}
         >
           <Link to="/" className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-teal-700 text-white flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            </div>
+            <svg className="w-7 h-7 rounded-lg shrink-0" viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32" rx="8.3" fill="#158A9C" />
+              <path
+                fill="#FFFFFF"
+                d="M8.5 8.5C7.12 8.5 6 9.62 6 11V21.5C6 23.16 7.34 24.5 9 24.5H23C24.66 24.5 26 23.16 26 21.5V13.5C26 11.84 24.66 10.5 23 10.5H15.5C14.88 10.5 14.31 10.2 13.96 9.7L13.54 9.1C13.19 8.72 12.69 8.5 12.16 8.5H8.5Z"
+              />
+              <path
+                fill="#F06B60"
+                d="M16 21.7C15.72 21.7 15.46 21.59 15.27 21.4C12.75 19 11.1 17.3 11.1 15.35C11.1 13.86 12.24 12.7 13.68 12.7C14.58 12.7 15.42 13.14 16 13.86C16.58 13.14 17.42 12.7 18.32 12.7C19.76 12.7 20.9 13.86 20.9 15.35C20.9 17.3 19.25 19 16.73 21.4C16.54 21.59 16.28 21.7 16 21.7Z"
+              />
+            </svg>
             <span className="font-bold text-sm text-slate-900">VaultMed</span>
           </Link>
           <div className="flex items-center gap-2">

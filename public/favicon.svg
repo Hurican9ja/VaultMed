@@ -1,12 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="vm-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#vm-bg)"/>
-  <path d="M32 13.5 L47.5 17.8 V31.5 C47.5 41.2 40.7 48.2 32 51.5 C23.3 48.2 16.5 41.2 16.5 31.5 V17.8 Z" fill="#FFFFFF"/>
-  <rect x="29.6" y="23.5" width="4.8" height="15" rx="1.6" fill="#2563EB"/>
-  <rect x="24.5" y="28.6" width="15" height="4.8" rx="1.6" fill="#2563EB"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .bg { fill: #158A9C; }
+    .fg { fill: #FFFFFF; }
+    .ht { fill: #F06B60; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #1A9FB4; }
+      .fg { fill: #FFFFFF; }
+      .ht { fill: #FF786B; }
+    }
+  </style>
+  <rect class="bg" width="32" height="32" rx="8"/>
+  <path class="fg" d="M8.5 8.5C7.12 8.5 6 9.62 6 11V21.5C6 23.16 7.34 24.5 9 24.5H23C24.66 24.5 26 23.16 26 21.5V13.5C26 11.84 24.66 10.5 23 10.5H15.5C14.88 10.5 14.31 10.2 13.96 9.7L13.54 9.1C13.19 8.72 12.69 8.5 12.16 8.5H8.5Z"/>
+  <path class="ht" d="M16 21.7C15.72 21.7 15.46 21.59 15.27 21.4C12.75 19 11.1 17.3 11.1 15.35C11.1 13.86 12.24 12.7 13.68 12.7C14.58 12.7 15.42 13.14 16 13.86C16.58 13.14 17.42 12.7 18.32 12.7C19.76 12.7 20.9 13.86 20.9 15.35C20.9 17.3 19.25 19 16.73 21.4C16.54 21.59 16.28 21.7 16 21.7Z"/>
 </svg>

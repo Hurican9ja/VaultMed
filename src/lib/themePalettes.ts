@@ -14,10 +14,36 @@ export interface ThemePreset {
   onAccent: string;
 }
 
-export const DEFAULT_LIGHT_THEME_ID = 'paper';
-export const DEFAULT_DARK_THEME_ID = 'midnight';
+export const DEFAULT_LIGHT_THEME_ID = 'lagoon';
+export const DEFAULT_DARK_THEME_ID = 'clear-night';
 
 export const THEME_PRESETS: readonly ThemePreset[] = [
+  {
+    id: 'lagoon',
+    name: 'Lagoon',
+    mode: 'light',
+    category: 'Light',
+    background: '#f2f7f8',
+    surface: '#ffffff',
+    border: '#d0e1e5',
+    text: '#102b31',
+    muted: '#4e6f76',
+    accent: '#0f6d7c',
+    onAccent: '#ffffff',
+  },
+  {
+    id: 'clear-night',
+    name: 'Clear Night',
+    mode: 'dark',
+    category: 'Muted',
+    background: '#111518',
+    surface: '#1a2024',
+    border: '#2c363c',
+    text: '#f4f6f7',
+    muted: '#a9b4ba',
+    accent: '#3cc2d4',
+    onAccent: '#0b1a1e',
+  },
   {
     id: 'midnight',
     name: 'Midnight',
