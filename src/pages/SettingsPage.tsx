@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  BookOpen,
   Check,
   ChevronRight,
   Copy,
@@ -14,9 +15,11 @@ import {
   FileJson,
   HardDrive,
   HelpCircle,
+  LayoutGrid,
   Loader2,
   LogOut,
   Lock,
+  MessageCircle,
   Palette,
   Search,
   Sparkles,
@@ -71,11 +74,12 @@ import { getSavedTextSize, getSavedThemePreset, THEME_CHANGE_EVENT } from '../li
 import { isMissingDeletedAtError } from '../lib/trash';
 import type { AccessRequestRow, AiSettings, AllowedEmailEntry, DocFile } from '../lib/types';
 
-type SettingsSectionId = 'appearance' | 'family' | 'security' | 'ai' | 'storage' | 'tips';
+type SettingsSectionId = 'appearance' | 'frontend' | 'family' | 'security' | 'ai' | 'storage' | 'tips';
 type FamilyTabId = 'members' | 'spaces' | 'alerts';
 
 const VALID_SECTIONS: readonly SettingsSectionId[] = [
   'appearance',
+  'frontend',
   'family',
   'security',
   'ai',
@@ -558,6 +562,14 @@ export function SettingsPage() {
       keywords: 'theme dark light color palette font google typography text size large reading accessibility',
     },
     {
+      id: 'frontend',
+      title: 'Frontend',
+      subtitle: 'Family Chat · Medical Binders',
+      icon: LayoutGrid,
+      iconTone: 'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
+      keywords: 'frontend layout view mode chat whatsapp binder timeline preview switch ui interface',
+    },
+    {
       id: 'family',
       title: 'Spaces & Family',
       subtitle: isAdmin
@@ -628,6 +640,122 @@ export function SettingsPage() {
   const renderSection = (section: SettingsSectionId) => {
     if (section === 'appearance') {
       return <AppearanceSection />;
+    }
+
+    if (section === 'frontend') {
+      return (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-4 sm:p-5 space-y-1">
+            <h2 className="text-base font-semibold text-[var(--vm-text)]">Choose a Frontend to Try</h2>
+            <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
+              Both options show the exact same family records, medicines, and privacy rules — just
+              arranged in two completely different, clean ways. Try both on your phone and computer
+              to see which feels easiest.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            {/* Option 1: Family Chat */}
+            <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-5 flex flex-col gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-11 h-11 rounded-xl bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
+                  Option 1
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-base font-bold text-[var(--vm-text)]">Family Chat</h3>
+                <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
+                  Best for older family members &amp; quick phone checks
+                </p>
+                <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
+                  Works just like WhatsApp. Each family member has their own chat thread with
+                  date-grouped photo and PDF report bubbles you can scroll through naturally.
+                </p>
+              </div>
+
+              <ul className="space-y-1.5 text-xs text-[var(--vm-text-secondary)] flex-1">
+                <li className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Pinned Hospital &amp; All Family chats right at the top</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Type a question inside any chat to get quick answers from reports</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Tap a person&apos;s name for their Contact Info, active meds &amp; Show Doctor</span>
+                </li>
+              </ul>
+
+              <Link
+                to="/chat"
+                className="w-full min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Open Family Chat</span>
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+            </div>
+
+            {/* Option 2: Medical Binders */}
+            <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-5 flex flex-col gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-11 h-11 rounded-xl bg-[var(--vm-sky-bg)] border border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
+                  Option 2
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-base font-bold text-[var(--vm-text)]">Medical Binders</h3>
+                <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
+                  Best for doctor visits, lab tracking &amp; PC screens
+                </p>
+                <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
+                  Organized like a physical hospital folder with tabbed dividers. Reports from the
+                  same doctor visit are automatically grouped together on one clean timeline.
+                </p>
+              </div>
+
+              <ul className="space-y-1.5 text-xs text-[var(--vm-text-secondary)] flex-1">
+                <li className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Flat binder tabs: Visits · Labs · Rx · Scans · Bills · Meds · Show Doctor</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Built-in lab trend charts to spot changes over time</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Side-by-side PDF &amp; photo preview pane on computers (sheet on phones)</span>
+                </li>
+              </ul>
+
+              <Link
+                to="/binder"
+                className="w-full min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Open Medical Binders</span>
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--vm-subtle)] border border-[var(--vm-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--vm-text-muted)]">
+            <span>Neither option changes or deletes your data. Your current Home stays untouched.</span>
+            <Link to="/" className="font-semibold text-[var(--vm-accent-text)] hover:underline whitespace-nowrap">
+              Back to current Home
+            </Link>
+          </div>
+        </div>
+      );
     }
 
     if (section === 'security') {
@@ -1431,36 +1559,6 @@ export function SettingsPage() {
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-teal-700 shrink-0" aria-hidden="true" />
-        </Link>
-
-        <Link
-          to="/chat"
-          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
-        >
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900">
-              Try Family Chat View <span className="text-xs font-medium text-teal-700">(Preview)</span>
-            </div>
-            <div className="text-xs text-slate-500">
-              WhatsApp-style family health threads with photo bubbles and quick Q&amp;A.
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
-        </Link>
-
-        <Link
-          to="/binder"
-          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
-        >
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900">
-              Try Medical Binder View <span className="text-xs font-medium text-teal-700">(Preview)</span>
-            </div>
-            <div className="text-xs text-slate-500">
-              Tabbed family binders, auto-grouped visit cards, and live preview pane.
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
         </Link>
 
         <Link
