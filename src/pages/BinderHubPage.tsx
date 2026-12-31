@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Calendar,
@@ -42,6 +43,14 @@ import { getDocTitle, groupDocsIntoVisits } from '../lib/hubData';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { pinDocumentOffline, unpinDocumentOffline } from '../lib/offlineCache';
 import { getHomePins, PIN_CHANGE_EVENT, togglePinnedDoc } from '../lib/pins';
+import {
+  FADE_SLIDE_UP,
+  PREVIEW_SLIDE_IN,
+  SPRING_SNAPPY,
+  SPRING_TAB,
+  STAGGER_ITEM,
+  STAGGER_LIST,
+} from '../lib/motion';
 import { extractLabTrends } from '../lib/queryEngine';
 import { formatDocDate } from '../lib/search';
 import { downloadFilesToDevice } from '../lib/share';
@@ -494,10 +503,17 @@ export function BinderHubPage() {
     );
   };
 
-  const renderBulkBar = () => {
-    if (!selectMode) return null;
-    return (
-      <div className="fixed bottom-20 md:bottom-6 inset-x-4 md:left-72 md:right-8 z-30 rounded-2xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] shadow-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+  const renderBulkBar = () => (
+    <AnimatePresence initial={false}>
+      {selectMode && (
+        <motion.div
+          key="binder-bulk-bar"
+          initial={{ opacity: 0, y: 28, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 24, scale: 0.98 }}
+          transition={SPRING_SNAPPY}
+          className="fixed bottom-20 md:bottom-6 inset-x-4 md:left-72 md:right-8 z-30 rounded-2xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] shadow-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+        >
         <span className="text-xs sm:text-sm font-semibold text-[var(--vm-text)] tabular-nums">
           {selectedIds.length} selected
         </span>
@@ -537,9 +553,10 @@ export function BinderHubPage() {
             Cancel
           </button>
         </div>
-      </div>
-    );
-  };
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   if (!selectedMember) {
     return (
@@ -716,15 +733,24 @@ export function BinderHubPage() {
                 <p className="text-xs text-[var(--vm-text-muted)]">Add your first family member to start.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <motion.div
+                variants={STAGGER_LIST}
+                initial="hidden"
+                animate="show"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+              >
                 {members.map((m) => {
                   const mDocs = activeDocs.filter((d) => d.member_id === m.id);
                   const mMeds = medicines.filter((med) => med.member_id === m.id && med.active);
                   const vCount = groupDocsIntoVisits(mDocs).length;
                   return (
-                    <button
+                    <motion.button
                       key={m.id}
                       type="button"
+                      variants={STAGGER_ITEM}
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.98 }}
+                      transition={SPRING_SNAPPY}
                       onClick={() => {
                         setSelectedMemberId(m.id);
                         setActiveTab('visits');
@@ -768,10 +794,10 @@ export function BinderHubPage() {
                           </div>
                         )}
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
-              </div>
+              </motion.div>
             )}
           </>
         )}
@@ -872,13 +898,21 @@ export function BinderHubPage() {
                   setActiveTab(t.id);
                   setLimit(PAGE_LIMIT);
                 }}
-                className={`shrink-0 min-h-11 px-3.5 text-xs sm:text-sm font-semibold border-b-2 cursor-pointer transition-colors whitespace-nowrap ${
+                className={`relative shrink-0 min-h-11 px-3.5 text-xs sm:text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   active
-                    ? 'border-[var(--vm-accent)] text-[var(--vm-accent-fg)] bg-[var(--vm-surface)]'
-                    : 'border-transparent text-[var(--vm-text-muted)] hover:text-[var(--vm-text)]'
+                    ? 'text-[var(--vm-accent-fg)] bg-[var(--vm-surface)]'
+                    : 'text-[var(--vm-text-muted)] hover:text-[var(--vm-text)]'
                 }`}
               >
                 {t.label}
+                {active && (
+                  <motion.span
+                    layoutId="binder-divider-underline"
+                    transition={SPRING_TAB}
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[var(--vm-accent)]"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}
@@ -915,7 +949,15 @@ export function BinderHubPage() {
           previewDoc ? 'xl:grid-cols-[1fr_360px]' : ''
         } gap-4 items-start`}
       >
-        <div className="space-y-4">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${activeTab}-${search.hasFilters ? 'f' : 'a'}`}
+            initial={FADE_SLIDE_UP.initial}
+            animate={FADE_SLIDE_UP.animate}
+            exit={FADE_SLIDE_UP.exit}
+            transition={FADE_SLIDE_UP.transition}
+            className="space-y-4"
+          >
           {search.hasFilters && renderMatchingMeds()}
           {search.hasFilters && search.trends.length > 0 && activeTab !== 'labs' && (
             <LabTrendCard trends={search.trends} />
@@ -1106,13 +1148,23 @@ export function BinderHubPage() {
               </div>
             </section>
           )}
-        </div>
+          </motion.div>
+        </AnimatePresence>
 
-        {previewDoc && (
-          <aside className="hidden xl:block rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-4 sticky top-4 max-h-[calc(100vh-3rem)] overflow-y-auto">
-            {renderPreviewContent(previewDoc)}
-          </aside>
-        )}
+        <AnimatePresence initial={false}>
+          {previewDoc && (
+            <motion.aside
+              key={`preview-${previewDoc.id}`}
+              initial={PREVIEW_SLIDE_IN.initial}
+              animate={PREVIEW_SLIDE_IN.animate}
+              exit={PREVIEW_SLIDE_IN.exit}
+              transition={PREVIEW_SLIDE_IN.transition}
+              className="hidden xl:block rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-4 sticky top-4 max-h-[calc(100vh-3rem)] overflow-y-auto"
+            >
+              {renderPreviewContent(previewDoc)}
+            </motion.aside>
+          )}
+        </AnimatePresence>
       </div>
 
       <SheetModal

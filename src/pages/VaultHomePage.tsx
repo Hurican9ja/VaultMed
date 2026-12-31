@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   CalendarClock,
   CalendarPlus,
@@ -38,6 +39,14 @@ import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { pinDocumentOffline, unpinDocumentOffline } from '../lib/offlineCache';
 import { getHomePins, PIN_CHANGE_EVENT, togglePinnedDoc } from '../lib/pins';
+import {
+  FADE_SLIDE_UP,
+  PANEL_EXPAND,
+  SPRING_SNAPPY,
+  SPRING_TAB,
+  STAGGER_ITEM,
+  STAGGER_LIST,
+} from '../lib/motion';
 import {
   extractLabTrends,
   runUnifiedSearch,
@@ -483,15 +492,25 @@ export function VaultHomePage() {
           )}
         </div>
 
-        {showAdvanced && (
-          <FilterBar
-            members={members}
-            filters={filters}
-            showAdvanced={showAdvanced}
-            onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-            onReset={() => setFilters(EMPTY_FILTERS)}
-          />
-        )}
+        <AnimatePresence initial={false}>
+          {showAdvanced && (
+            <motion.div
+              key="home-filter-panel"
+              initial={PANEL_EXPAND.initial}
+              animate={PANEL_EXPAND.animate}
+              exit={PANEL_EXPAND.exit}
+              transition={PANEL_EXPAND.transition}
+            >
+              <FilterBar
+                members={members}
+                filters={filters}
+                showAdvanced={showAdvanced}
+                onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
+                onReset={() => setFilters(EMPTY_FILTERS)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Upcoming Visit Card (only shown when a follow-up is scheduled soon) */}
@@ -540,41 +559,47 @@ export function VaultHomePage() {
               See all →
             </Link>
           </div>
-          <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1">
+          <motion.div
+            variants={STAGGER_LIST}
+            initial="hidden"
+            animate="show"
+            className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1"
+          >
             {orderedMembers.map((m) => {
               const medCount = activeMeds.filter((med) => med.member_id === m.id).length;
               const isPinned = homePins.memberIds.includes(m.id);
               return (
-                <Link
-                  key={m.id}
-                  to={`/members/${m.id}`}
-                  className="shrink-0 w-48 sm:w-52 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-accent-border)] shadow-[var(--vm-card-shadow)] p-3.5 flex items-center gap-3 transition-[border-color,transform] duration-150 hover:-translate-y-0.5"
-                >
-                  <span
-                    className={`relative w-11 h-11 rounded-2xl border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
-                      m.id,
-                    )}`}
-                    aria-hidden="true"
+                <motion.div key={m.id} variants={STAGGER_ITEM} whileTap={{ scale: 0.97 }} className="shrink-0">
+                  <Link
+                    to={`/members/${m.id}`}
+                    className="w-48 sm:w-52 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-accent-border)] shadow-[var(--vm-card-shadow)] p-3.5 flex items-center gap-3 vm-lift"
                   >
-                    {getMemberInitials(m.full_name)}
-                    {isPinned && (
-                      <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-border)] flex items-center justify-center text-[var(--vm-accent-text)] shadow-xs">
-                        <Pin className="w-2.5 h-2.5" aria-hidden="true" />
-                      </span>
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
-                      {m.full_name}
+                    <span
+                      className={`relative w-11 h-11 rounded-2xl border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                        m.id,
+                      )}`}
+                      aria-hidden="true"
+                    >
+                      {getMemberInitials(m.full_name)}
+                      {isPinned && (
+                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-border)] flex items-center justify-center text-[var(--vm-accent-text)] shadow-xs">
+                          <Pin className="w-2.5 h-2.5" aria-hidden="true" />
+                        </span>
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
+                        {m.full_name}
+                      </div>
+                      <div className="text-xs text-[var(--vm-text-muted)] tabular-nums truncate">
+                        {medCount} active {medCount === 1 ? 'med' : 'meds'}
+                      </div>
                     </div>
-                    <div className="text-xs text-[var(--vm-text-muted)] tabular-nums truncate">
-                      {medCount} active {medCount === 1 ? 'med' : 'meds'}
-                    </div>
-                  </div>
-                </Link>
+                  </Link>
+                </motion.div>
               );
             })}
-          </div>
+          </motion.div>
         </section>
       )}
 
@@ -744,7 +769,7 @@ export function VaultHomePage() {
           )}
         </div>
 
-        {/* Simple 1-Tap Category Pills */}
+        {/* Simple 1-Tap Category Pills with Sliding Active Pill */}
         {(activeDocsCount > 0 || filters.docType) && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             {QUICK_CATEGORY_PILLS.map((pill) => {
@@ -754,13 +779,21 @@ export function VaultHomePage() {
                   key={pill.label}
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, docType: pill.value }))}
-                  className={`shrink-0 min-h-10 px-4 rounded-full border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`relative shrink-0 min-h-10 px-4 rounded-full border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[var(--vm-accent)] text-[var(--vm-on-accent)] border-[var(--vm-accent)]'
+                      ? 'text-[var(--vm-on-accent)] border-transparent'
                       : 'bg-[var(--vm-surface)] text-[var(--vm-text-secondary)] border-[var(--vm-border)] hover:border-[var(--vm-accent-border)]'
                   }`}
                 >
-                  {pill.label}
+                  {active && (
+                    <motion.span
+                      layoutId="home-cat-pill"
+                      transition={SPRING_TAB}
+                      className="absolute inset-0 rounded-full bg-[var(--vm-accent)] -z-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{pill.label}</span>
                 </button>
               );
             })}
@@ -788,13 +821,13 @@ export function VaultHomePage() {
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 space-y-3 animate-pulse"
+                className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 space-y-3"
               >
                 <div className="flex items-center gap-2">
-                  <div className="h-5 w-14 rounded-lg bg-[var(--vm-subtle)]" />
-                  <div className="h-4 w-24 rounded bg-[var(--vm-subtle)]" />
+                  <div className="h-5 w-14 rounded-lg vm-shimmer" />
+                  <div className="h-4 w-24 rounded vm-shimmer" />
                 </div>
-                <div className="h-5 w-2/3 rounded bg-[var(--vm-subtle)]" />
+                <div className="h-5 w-2/3 rounded vm-shimmer" />
               </div>
             ))}
           </div>
@@ -879,8 +912,16 @@ export function VaultHomePage() {
       </section>
 
       {/* Multi-Select Floating Action Bar */}
-      {selectMode && results.length > 0 && (
-        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl vm-floating-chrome border border-[var(--vm-border)] vm-float-shadow px-4 py-3 flex items-center justify-between gap-2">
+      <AnimatePresence initial={false}>
+        {selectMode && results.length > 0 && (
+          <motion.div
+            key="home-bulk-bar"
+            initial={FADE_SLIDE_UP.initial}
+            animate={FADE_SLIDE_UP.animate}
+            exit={FADE_SLIDE_UP.exit}
+            transition={SPRING_SNAPPY}
+            className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl vm-floating-chrome border border-[var(--vm-border)] vm-float-shadow px-4 py-3 flex items-center justify-between gap-2"
+          >
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-semibold text-[var(--vm-text)] tabular-nums shrink-0">
               {selectedDocs.length} selected
@@ -924,8 +965,9 @@ export function VaultHomePage() {
               Share
             </button>
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <ShareModal
         open={shareOpen}

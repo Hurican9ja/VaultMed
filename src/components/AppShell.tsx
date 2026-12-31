@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   ChevronRight,
@@ -34,6 +35,7 @@ import {
   type FrontendMode,
 } from '../lib/frontendMode';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
+import { PAGE_TRANSITION, SPRING_TAB } from '../lib/motion';
 import { getHomePins, PIN_CHANGE_EVENT } from '../lib/pins';
 import {
   getSavedTextSize,
@@ -194,26 +196,38 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors min-h-11 ${
+                  `relative flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors min-h-11 ${
                     isActive
-                      ? 'bg-teal-50 text-teal-800'
+                      ? 'text-teal-800'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`
                 }
               >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{label}</span>
-                </span>
-                {pill ? (
-                  <span className="px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
-                    {pill}
-                  </span>
-                ) : badge > 0 ? (
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
-                    {badge}
-                  </span>
-                ) : null}
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <motion.span
+                        layoutId="desktop-nav-pill"
+                        transition={SPRING_TAB}
+                        className="absolute inset-0 rounded-xl bg-teal-50 border border-teal-100 -z-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-3 min-w-0">
+                      <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {pill ? (
+                      <span className="relative z-10 px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
+                        {pill}
+                      </span>
+                    ) : badge > 0 ? (
+                      <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
+                        {badge}
+                      </span>
+                    ) : null}
+                  </>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -614,7 +628,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : 'max-w-4xl'
           } mx-auto px-4 sm:px-6 py-4 sm:py-6`}
         >
-          {children}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`${location.pathname}-${frontendMode}`}
+              initial={PAGE_TRANSITION.initial}
+              animate={PAGE_TRANSITION.animate}
+              exit={PAGE_TRANSITION.exit}
+              transition={PAGE_TRANSITION.transition}
+            >
+              {children}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </main>
 
@@ -629,65 +653,115 @@ export function AppShell({ children }: { children: ReactNode }) {
             to="/"
             end
             className={({ isActive }) =>
-              `min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700 bg-teal-50/70' : 'text-slate-500'
+              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
+                isActive ? 'text-teal-700' : 'text-slate-500'
               }`
             }
           >
-            <Home className="w-5 h-5" aria-hidden="true" />
-            <span>Home</span>
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    transition={SPRING_TAB}
+                    className="absolute inset-0 rounded-xl bg-teal-50/70"
+                    aria-hidden="true"
+                  />
+                )}
+                <Home className="relative z-10 w-5 h-5" aria-hidden="true" />
+                <span className="relative z-10">Home</span>
+              </>
+            )}
           </NavLink>
 
           <NavLink
             to="/medicines"
             className={({ isActive }) =>
-              `min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700 bg-teal-50/70' : 'text-slate-500'
+              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
+                isActive ? 'text-teal-700' : 'text-slate-500'
               }`
             }
           >
-            <Pill className="w-5 h-5" aria-hidden="true" />
-            <span>Meds</span>
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    transition={SPRING_TAB}
+                    className="absolute inset-0 rounded-xl bg-teal-50/70"
+                    aria-hidden="true"
+                  />
+                )}
+                <Pill className="relative z-10 w-5 h-5" aria-hidden="true" />
+                <span className="relative z-10">Meds</span>
+              </>
+            )}
           </NavLink>
 
           <div className="flex flex-col items-center justify-end pb-0.5">
-            <NavLink
-              to="/upload"
-              aria-label="Add Report"
-              className="w-13 h-13 -mt-5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white shadow-md flex items-center justify-center transition-colors border-2 border-[var(--vm-surface)]"
-            >
-              <Plus className="w-6 h-6" strokeWidth={2.5} aria-hidden="true" />
-            </NavLink>
+            <motion.div whileTap={{ scale: 0.9 }} transition={SPRING_TAB}>
+              <NavLink
+                to="/upload"
+                aria-label="Add Report"
+                className="w-13 h-13 -mt-5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white shadow-md flex items-center justify-center transition-colors border-2 border-[var(--vm-surface)]"
+              >
+                <Plus className="w-6 h-6" strokeWidth={2.5} aria-hidden="true" />
+              </NavLink>
+            </motion.div>
             <span className="text-[10px] font-medium text-slate-600 mt-0.5">Add</span>
           </div>
 
           <NavLink
             to="/members"
             className={({ isActive }) =>
-              `min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700 bg-teal-50/70' : 'text-slate-500'
+              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
+                isActive ? 'text-teal-700' : 'text-slate-500'
               }`
             }
           >
-            <Users className="w-5 h-5" aria-hidden="true" />
-            <span>Family</span>
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    transition={SPRING_TAB}
+                    className="absolute inset-0 rounded-xl bg-teal-50/70"
+                    aria-hidden="true"
+                  />
+                )}
+                <Users className="relative z-10 w-5 h-5" aria-hidden="true" />
+                <span className="relative z-10">Family</span>
+              </>
+            )}
           </NavLink>
 
           <NavLink
             to="/settings"
             className={({ isActive }) =>
               `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700 bg-teal-50/70' : 'text-slate-500'
+                isActive ? 'text-teal-700' : 'text-slate-500'
               }`
             }
           >
-            <Settings className="w-5 h-5" aria-hidden="true" />
-            <span>Settings</span>
-            {pendingRequestCount > 0 && (
-              <span
-                className="w-2.5 h-2.5 rounded-full bg-teal-700 ring-2 ring-[var(--vm-surface)] absolute top-1.5 right-3"
-                aria-label={`${pendingRequestCount} pending access request`}
-              />
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    transition={SPRING_TAB}
+                    className="absolute inset-0 rounded-xl bg-teal-50/70"
+                    aria-hidden="true"
+                  />
+                )}
+                <Settings className="relative z-10 w-5 h-5" aria-hidden="true" />
+                <span className="relative z-10">Settings</span>
+                {pendingRequestCount > 0 && (
+                  <span
+                    className="z-20 w-2.5 h-2.5 rounded-full bg-teal-700 ring-2 ring-[var(--vm-surface)] absolute top-1.5 right-3"
+                    aria-label={`${pendingRequestCount} pending access request`}
+                  />
+                )}
+              </>
             )}
           </NavLink>
         </div>

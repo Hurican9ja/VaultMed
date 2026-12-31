@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -75,6 +76,7 @@ import {
   setFrontendMode,
   type FrontendMode,
 } from '../lib/frontendMode';
+import { FADE_SLIDE_UP, SPRING_TAB } from '../lib/motion';
 import { isMissingSpacesError, setAccountCanCreateSpace, updateMyDisplayName } from '../lib/spaces';
 import { supabase } from '../lib/supabase';
 import { getSavedTextSize, getSavedThemePreset, THEME_CHANGE_EVENT } from '../lib/theme';
@@ -1863,13 +1865,17 @@ export function SettingsPage() {
                     key={item.id}
                     type="button"
                     onClick={() => openSection(item.id)}
-                    className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors min-h-14 ${
-                      activeDesktop
-                        ? 'lg:bg-teal-50 lg:text-teal-900 hover:bg-slate-50'
-                        : 'hover:bg-slate-50'
-                    }`}
+                    className="relative w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors min-h-14 hover:bg-slate-50"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    {activeDesktop && (
+                      <motion.span
+                        layoutId="settings-desktop-pill"
+                        transition={SPRING_TAB}
+                        className="hidden lg:block absolute inset-0 bg-teal-50/90 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="relative z-10 flex items-center gap-3 min-w-0">
                       <div
                         className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${item.iconTone}`}
                       >
@@ -1889,7 +1895,7 @@ export function SettingsPage() {
                         <div className="text-xs text-slate-500 truncate mt-0.5">{item.subtitle}</div>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                    <ChevronRight className="relative z-10 w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                   </button>
                 );
               })
@@ -1899,7 +1905,17 @@ export function SettingsPage() {
 
         {/* Right Detail Panel */}
         <div className={mobileSection ? 'block' : 'hidden lg:block'}>
-          {renderSection(desktopSection)}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={desktopSection}
+              initial={FADE_SLIDE_UP.initial}
+              animate={FADE_SLIDE_UP.animate}
+              exit={FADE_SLIDE_UP.exit}
+              transition={FADE_SLIDE_UP.transition}
+            >
+              {renderSection(desktopSection)}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </div>

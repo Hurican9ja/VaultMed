@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   CalendarClock,
@@ -47,6 +48,13 @@ import { formatDateDivider, getDocTitle } from '../lib/hubData';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { pinDocumentOffline, unpinDocumentOffline } from '../lib/offlineCache';
 import { getHomePins, PIN_CHANGE_EVENT, togglePinnedDoc } from '../lib/pins';
+import {
+  BUBBLE_IN,
+  PANEL_EXPAND,
+  SPRING_ICON_PRESS,
+  SPRING_SNAPPY,
+  SPRING_TAB,
+} from '../lib/motion';
 import { formatDocDate } from '../lib/search';
 import { downloadFilesToDevice } from '../lib/share';
 import { inferDocVisibility } from '../lib/spaces';
@@ -515,21 +523,29 @@ export function ChatHubPage() {
                     key={row.id}
                     type="button"
                     onClick={() => handleOpenThread(row.id)}
-                    className={`w-full px-4 py-3.5 flex items-center gap-3 text-left cursor-pointer transition-colors ${
-                      selected ? 'bg-[var(--vm-accent-soft)]' : 'hover:bg-[var(--vm-subtle)]'
+                    className={`relative w-full px-4 py-3.5 flex items-center gap-3 text-left cursor-pointer transition-colors ${
+                      selected ? '' : 'hover:bg-[var(--vm-subtle)]'
                     }`}
                   >
+                    {selected && (
+                      <motion.span
+                        layoutId="chat-active-row"
+                        transition={SPRING_TAB}
+                        className="absolute inset-0 bg-[var(--vm-accent-soft)] -z-0"
+                        aria-hidden="true"
+                      />
+                    )}
                     {row.isSpecial === 'hospital' ? (
-                      <div className="w-12 h-12 rounded-full bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] flex items-center justify-center shrink-0">
+                      <div className="relative z-10 w-12 h-12 rounded-full bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] flex items-center justify-center shrink-0">
                         <Pin className="w-5 h-5" aria-hidden="true" />
                       </div>
                     ) : row.isSpecial === 'all' ? (
-                      <div className="w-12 h-12 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] flex items-center justify-center shrink-0">
+                      <div className="relative z-10 w-12 h-12 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] flex items-center justify-center shrink-0">
                         <Users className="w-5 h-5" aria-hidden="true" />
                       </div>
                     ) : (
                       <div
-                        className={`w-12 h-12 rounded-full border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                        className={`relative z-10 w-12 h-12 rounded-full border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
                           row.id,
                         )}`}
                         aria-hidden="true"
@@ -537,7 +553,7 @@ export function ChatHubPage() {
                         {getMemberInitials(row.title)}
                       </div>
                     )}
-                    <div className="min-w-0 flex-1">
+                    <div className="relative z-10 min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-[var(--vm-text)] truncate">
                           {row.title}
@@ -666,8 +682,16 @@ export function ChatHubPage() {
               </div>
 
               {/* Search, Filter & Ask AI Drawer inside active Chat */}
-              {(showThreadSearch || search.hasFilters || search.aiAnswer || search.aiError || search.askingAi) && (
-                <div className="px-3 sm:px-4 py-2.5 border-b border-[var(--vm-border)] bg-[var(--vm-surface)] space-y-2.5 shrink-0">
+              <AnimatePresence initial={false}>
+                {(showThreadSearch || search.hasFilters || search.aiAnswer || search.aiError || search.askingAi) && (
+                  <motion.div
+                    key="chat-search-drawer"
+                    initial={PANEL_EXPAND.initial}
+                    animate={PANEL_EXPAND.animate}
+                    exit={PANEL_EXPAND.exit}
+                    transition={PANEL_EXPAND.transition}
+                    className="px-3 sm:px-4 py-2.5 border-b border-[var(--vm-border)] bg-[var(--vm-surface)] space-y-2.5 shrink-0"
+                  >
                   <VaultSearchBar
                     members={members}
                     filters={search.filters}
@@ -692,8 +716,9 @@ export function ChatHubPage() {
                     error={search.aiError}
                     onClose={search.clearAi}
                   />
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Upcoming Visit Strip */}
               {!search.hasFilters && nextVisitDoc && nextVisitDoc.follow_up_date && (
@@ -929,7 +954,13 @@ export function ChatHubPage() {
 
                 {/* Inline Q&A Replies */}
                 {threadReplies.map((rep) => (
-                  <div key={rep.id} className="space-y-2">
+                  <motion.div
+                    key={rep.id}
+                    initial={BUBBLE_IN.initial}
+                    animate={BUBBLE_IN.animate}
+                    transition={BUBBLE_IN.transition}
+                    className="space-y-2"
+                  >
                     <div className="flex justify-end">
                       <div className="max-w-[82%] rounded-2xl rounded-tr-md bg-[var(--vm-accent)] text-[var(--vm-on-accent)] px-3.5 py-2.5 text-sm shadow-xs">
                         {rep.question}
@@ -955,7 +986,7 @@ export function ChatHubPage() {
                         </div>
                       )}
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
 
                 <div ref={threadEndRef} />
@@ -1022,8 +1053,10 @@ export function ChatHubPage() {
                   className="flex-1 min-w-0 min-h-11 rounded-full border border-[var(--vm-border)] bg-[var(--vm-subtle)] px-4 text-sm"
                 />
                 {inputText.trim() ? (
-                  <button
+                  <motion.button
                     type="submit"
+                    whileTap={SPRING_ICON_PRESS.whileTap}
+                    transition={SPRING_SNAPPY}
                     disabled={asking}
                     aria-label="Send question"
                     className="w-11 h-11 rounded-full bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-60"
@@ -1033,7 +1066,7 @@ export function ChatHubPage() {
                     ) : (
                       <Send className="w-5 h-5" aria-hidden="true" />
                     )}
-                  </button>
+                  </motion.button>
                 ) : (
                   <>
                     <Link
