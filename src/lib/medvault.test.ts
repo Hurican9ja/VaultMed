@@ -38,6 +38,7 @@ import { buildBackupFilePath, buildBackupManifest } from './backup';
 import { buildFollowUpIcs } from './calendar';
 import { buildGoogleFontCssUrl, sanitizeFontFamily } from './fonts';
 import { toFriendlyErrorMessage } from './friendlyErrors';
+import { formatDateDivider, getDocTitle, groupDocsIntoVisits } from './hubData';
 import { computeScaledDimensions } from './imageCompress';
 import { matchMemberFromName, normalizePersonName } from './memberMatch';
 import { extractLabTrends, canonicalizeLabTestName, parseNaturalQuery } from './queryEngine';
@@ -882,5 +883,48 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
 
     s = deleteFolderInState(s, r2.folder.id);
     expect(s.docFolderMap['doc-1']).toBe(r1.folder.id);
+  });
+
+  it('groups documents into visits and formats date dividers cleanly', () => {
+    const base: SearchDocumentRow = {
+      id: 'v1',
+      member_id: 'm1',
+      member_name: 'Rohan Sharma',
+      member_aliases: ['Papa'],
+      doc_type: 'prescription',
+      doc_date: '2026-12-19',
+      patient_name_raw: null,
+      doctor_name: 'Dr. Verma',
+      clinic_name: 'City Clinic',
+      location: null,
+      condition_tags: ['Fever'],
+      test_tags: ['CBC'],
+      medicine_tags: [],
+      readability: 'full',
+      note: null,
+      files: [],
+      created_at: '2026-12-19T10:00:00Z',
+      updated_at: '2026-12-19T10:00:00Z',
+    };
+
+    const visits = groupDocsIntoVisits([
+      base,
+      { ...base, id: 'v2', doc_type: 'lab', created_at: '2026-12-19T11:00:00Z' },
+      { ...base, id: 'v3', doc_date: '2026-12-10', created_at: '2026-12-10T09:00:00Z' },
+      { ...base, id: 'v4', member_id: 'm2', member_name: 'Meera Sharma', doc_date: '2026-12-19' },
+    ]);
+
+    expect(visits).toHaveLength(3);
+    expect(visits[0]?.docs.map((d) => d.id)).toEqual(['v2', 'v1']);
+    expect(visits[0]?.headline).toBe('City Clinic');
+    expect(visits[1]?.memberId).toBe('m2');
+    expect(visits[2]?.date).toBe('2026-12-10');
+
+    expect(getDocTitle(base)).toBe('City Clinic');
+    expect(
+      getDocTitle({ ...base, clinic_name: null, doctor_name: null, test_tags: ['HbA1c'] }),
+    ).toBe('HbA1c');
+    expect(formatDateDivider('2026-12-19')).toBe('19 DEC 2026');
+    expect(formatDateDivider(null)).toBe('UNDATED');
   });
 });

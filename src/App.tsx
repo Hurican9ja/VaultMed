@@ -47,6 +47,12 @@ const ProfilePage = lazy(() =>
 const FilesExplorerPage = lazy(() =>
   import('./pages/FilesExplorerPage').then((m) => ({ default: m.FilesExplorerPage })),
 );
+const ChatHubPage = lazy(() =>
+  import('./pages/ChatHubPage').then((m) => ({ default: m.ChatHubPage })),
+);
+const BinderHubPage = lazy(() =>
+  import('./pages/BinderHubPage').then((m) => ({ default: m.BinderHubPage })),
+);
 
 function RouteFallback() {
   return (
@@ -82,6 +88,8 @@ export function App() {
                             <Route path="/profiles" element={<ProfilesDirectoryPage />} />
                             <Route path="/profiles/:userId" element={<ProfilePage />} />
                             <Route path="/files" element={<FilesExplorerPage />} />
+                            <Route path="/chat" element={<ChatHubPage />} />
+                            <Route path="/binder" element={<BinderHubPage />} />
                             <Route path="/trash" element={<TrashPage />} />
                             <Route path="/help" element={<HelpPage />} />
                             <Route path="/settings" element={<SettingsPage />} />

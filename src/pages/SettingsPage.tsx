@@ -1434,6 +1434,36 @@ export function SettingsPage() {
         </Link>
 
         <Link
+          to="/chat"
+          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
+        >
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900">
+              Try Family Chat View <span className="text-xs font-medium text-teal-700">(Preview)</span>
+            </div>
+            <div className="text-xs text-slate-500">
+              WhatsApp-style family health threads with photo bubbles and quick Q&amp;A.
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
+        </Link>
+
+        <Link
+          to="/binder"
+          className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
+        >
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900">
+              Try Medical Binder View <span className="text-xs font-medium text-teal-700">(Preview)</span>
+            </div>
+            <div className="text-xs text-slate-500">
+              Tabbed family binders, auto-grouped visit cards, and live preview pane.
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
+        </Link>
+
+        <Link
           to="/files"
           className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-teal-300 transition-colors"
         >

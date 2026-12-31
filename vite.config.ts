@@ -83,7 +83,7 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-        globIgnores: ['og-image.png'],
+        globIgnores: ['og-image.png', 'assets/jszip*.js', 'assets/FilesExplorerPage*.js'],
       },
       devOptions: {
         enabled: true,
