@@ -18,6 +18,7 @@ import {
 import { DocumentCard } from '../components/DocumentCard';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { LabFlagIcon } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
@@ -376,12 +377,12 @@ export function MemberDetailPage() {
                     {lv.value} {lv.unit && <span className="text-xs font-normal text-slate-500">{lv.unit}</span>}
                   </div>
                   <div className="flex items-center justify-between gap-1 mt-1">
-                    <span className="text-[10px] text-slate-500 tabular-nums">
+                    <span className="text-xs text-slate-500 tabular-nums">
                       {formatDocDate(lv.date)}
                     </span>
                     {lv.flag && (
                       <span
-                        className={`text-[10px] font-semibold ${
+                        className={`inline-flex items-center gap-0.5 text-xs font-semibold ${
                           lv.flag === 'high'
                             ? 'text-rose-800'
                             : lv.flag === 'low'
@@ -389,7 +390,10 @@ export function MemberDetailPage() {
                               : 'text-emerald-800'
                         }`}
                       >
-                        {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
+                        <LabFlagIcon flag={lv.flag} />
+                        <span>
+                          {lv.flag === 'high' ? 'High' : lv.flag === 'low' ? 'Low' : 'Normal'}
+                        </span>
                       </span>
                     )}
                   </div>

@@ -2,21 +2,26 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Camera,
+  Clock,
   ExternalLink,
   FileUp,
   Loader2,
+  Moon,
   Pencil,
   Pill,
   Plus,
   Search,
   Share2,
   Sparkles,
+  Sun,
+  Sunset,
   Trash2,
   X,
 } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { MemberChipPicker } from '../components/MemberChipPicker';
 import { useToast } from '../components/ToastProvider';
+import { SegmentedControl } from '../components/ui';
 import { useVaultCache } from '../context/VaultCacheContext';
 import {
   DEFAULT_CONDITION_CHIPS,
@@ -593,47 +598,28 @@ export function MedicinesPage() {
         )}
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-            <button
-              type="button"
-              onClick={() => setTab('active')}
-              className={`min-h-9 px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
-                tab === 'active' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Taking Now ({activeCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('past')}
-              className={`min-h-9 px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
-                tab === 'past' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Stopped ({pastCount})
-            </button>
-          </div>
+          <SegmentedControl
+            layoutId="meds-status-tab"
+            ariaLabel="Medicine status"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'active', label: 'Taking Now', count: activeCount },
+              { value: 'past', label: 'Stopped', count: pastCount },
+            ]}
+          />
           {tab === 'active' && activeCount > 0 && (
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`min-h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                  viewMode === 'list' ? 'bg-teal-50 text-teal-800' : 'text-slate-600'
-                }`}
-              >
-                Full List
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('routine')}
-                className={`min-h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                  viewMode === 'routine' ? 'bg-teal-50 text-teal-800' : 'text-slate-600'
-                }`}
-              >
-                Daily Routine
-              </button>
-            </div>
+            <SegmentedControl
+              layoutId="meds-view-mode"
+              ariaLabel="Medicine view mode"
+              size="sm"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'list', label: 'Full List' },
+                { value: 'routine', label: 'Daily Routine' },
+              ]}
+            />
           )}
           {medicines.length >= 3 && (
             <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -1004,15 +990,15 @@ export function MedicinesPage() {
           )}
         </div>
       ) : tab === 'active' && viewMode === 'routine' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {(
             [
-              ['morning', 'Morning'],
-              ['afternoon', 'Afternoon'],
-              ['night', 'Night'],
-              ['unscheduled', 'Timing not set'],
+              ['morning', 'Morning', Sun],
+              ['afternoon', 'Afternoon', Sunset],
+              ['night', 'Night', Moon],
+              ['unscheduled', 'Timing not set', Clock],
             ] as const
-          ).map(([slot, label]) => {
+          ).map(([slot, label, SlotIcon]) => {
             const slotMeds = filteredMeds.filter((m) =>
               slot === 'unscheduled'
                 ? !m.timing || m.timing.length === 0
@@ -1022,11 +1008,14 @@ export function MedicinesPage() {
             return (
               <section
                 key={slot}
-                className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5"
+                className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                  <h2 className="text-sm font-bold text-slate-900">{label}</h2>
-                  <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-full px-2 py-0.5 tabular-nums">
+                  <h2 className="text-sm font-bold text-slate-900 inline-flex items-center gap-2">
+                    <SlotIcon className="w-4 h-4 text-[var(--vm-accent-text)] shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </h2>
+                  <span className="text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-full px-2.5 py-0.5 tabular-nums">
                     {slotMeds.length}
                   </span>
                 </div>

@@ -25,6 +25,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { Badge, LabFlagIcon } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { downloadFollowUpIcs } from '../lib/calendar';
@@ -461,17 +462,20 @@ export function DocumentDetailPage() {
                       </td>
                       <td className="py-2.5 align-top">
                         {lv.flag ? (
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                          <Badge
+                            tone={
                               lv.flag === 'high'
-                                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                ? 'danger'
                                 : lv.flag === 'low'
-                                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                            }`}
+                                  ? 'warning'
+                                  : 'success'
+                            }
                           >
-                            {lv.flag === 'high' ? 'High ↑' : lv.flag === 'low' ? 'Low ↓' : 'Normal ✓'}
-                          </span>
+                            <LabFlagIcon flag={lv.flag} />
+                            <span>
+                              {lv.flag === 'high' ? 'High' : lv.flag === 'low' ? 'Low' : 'Normal'}
+                            </span>
+                          </Badge>
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}

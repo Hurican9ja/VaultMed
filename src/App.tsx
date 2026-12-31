@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import { Loader2 } from 'lucide-react';
 import { AppLockGate } from './components/AppLockGate';
 import { AppShell } from './components/AppShell';
@@ -58,42 +59,44 @@ function RouteFallback() {
 
 export function App() {
   return (
-    <ErrorBoundary>
-      <AuthProvider>
-        <ToastProvider>
-          <ConfirmProvider>
-            <AuthGate>
-              <AppLockGate>
-                <VaultCacheProvider>
-                  <BrowserRouter>
-                    <AppShell>
-                      <Suspense fallback={<RouteFallback />}>
-                        <Routes>
-                          <Route path="/" element={<VaultHomePage />} />
-                          <Route path="/upload" element={<UploadPage />} />
-                          <Route path="/medicines" element={<MedicinesPage />} />
-                          <Route path="/documents/:id" element={<DocumentDetailPage />} />
-                          <Route path="/documents/:id/edit" element={<UploadPage />} />
-                          <Route path="/members" element={<MembersPage />} />
-                          <Route path="/members/:id" element={<MemberDetailPage />} />
-                          <Route path="/members/:id/visit" element={<VisitModePage />} />
-                          <Route path="/profiles" element={<ProfilesDirectoryPage />} />
-                          <Route path="/profiles/:userId" element={<ProfilePage />} />
-                          <Route path="/files" element={<FilesExplorerPage />} />
-                          <Route path="/trash" element={<TrashPage />} />
-                          <Route path="/help" element={<HelpPage />} />
-                          <Route path="/settings" element={<SettingsPage />} />
-                          <Route path="*" element={<Navigate to="/" replace />} />
-                        </Routes>
-                      </Suspense>
-                    </AppShell>
-                  </BrowserRouter>
-                </VaultCacheProvider>
-              </AppLockGate>
-            </AuthGate>
-          </ConfirmProvider>
-        </ToastProvider>
-      </AuthProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <AuthProvider>
+          <ToastProvider>
+            <ConfirmProvider>
+              <AuthGate>
+                <AppLockGate>
+                  <VaultCacheProvider>
+                    <BrowserRouter>
+                      <AppShell>
+                        <Suspense fallback={<RouteFallback />}>
+                          <Routes>
+                            <Route path="/" element={<VaultHomePage />} />
+                            <Route path="/upload" element={<UploadPage />} />
+                            <Route path="/medicines" element={<MedicinesPage />} />
+                            <Route path="/documents/:id" element={<DocumentDetailPage />} />
+                            <Route path="/documents/:id/edit" element={<UploadPage />} />
+                            <Route path="/members" element={<MembersPage />} />
+                            <Route path="/members/:id" element={<MemberDetailPage />} />
+                            <Route path="/members/:id/visit" element={<VisitModePage />} />
+                            <Route path="/profiles" element={<ProfilesDirectoryPage />} />
+                            <Route path="/profiles/:userId" element={<ProfilePage />} />
+                            <Route path="/files" element={<FilesExplorerPage />} />
+                            <Route path="/trash" element={<TrashPage />} />
+                            <Route path="/help" element={<HelpPage />} />
+                            <Route path="/settings" element={<SettingsPage />} />
+                            <Route path="*" element={<Navigate to="/" replace />} />
+                          </Routes>
+                        </Suspense>
+                      </AppShell>
+                    </BrowserRouter>
+                  </VaultCacheProvider>
+                </AppLockGate>
+              </AuthGate>
+            </ConfirmProvider>
+          </ToastProvider>
+        </AuthProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { LabFlagIcon } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import { DOC_TYPE_SHORT, FOOD_NOTE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
@@ -352,13 +353,15 @@ export function VisitModePage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold">{lv.test}</span>
-                    <span className="text-sm font-bold tabular-nums">
-                      {lv.value}
-                      {lv.unit ? ` ${lv.unit}` : ''}
-                      {lv.flag === 'high' ? ' ↑' : lv.flag === 'low' ? ' ↓' : ' ✓'}
+                    <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums">
+                      <span>
+                        {lv.value}
+                        {lv.unit ? ` ${lv.unit}` : ''}
+                      </span>
+                      <LabFlagIcon flag={lv.flag} className="w-3.5 h-3.5" />
                     </span>
                   </div>
-                  <div className="text-[11px] opacity-80 flex items-center justify-between gap-2">
+                  <div className="text-xs opacity-80 flex items-center justify-between gap-2">
                     <span className="truncate">{meaning ?? 'Original lab value'}</span>
                     <span className="shrink-0 tabular-nums">{formatDocDate(lv.date)}</span>
                   </div>

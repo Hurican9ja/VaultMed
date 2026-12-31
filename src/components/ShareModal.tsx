@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Copy,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from './ToastProvider';
+import { SHEET_SLIDE_UP, TRANSITION_FAST } from '../lib/motion';
 import {
   buildDocumentShareText,
   canNativeShareFiles,
@@ -78,10 +80,9 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
   useModalHistory(open && docs.length > 0, onClose);
   useFocusTrap(open && docs.length > 0, dialogRef);
 
-  if (!open || docs.length === 0) return null;
-
   const totalFiles = docs.reduce((acc, d) => acc + (d.files?.length ?? 0), 0);
   const canTryNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const isVisible = open && docs.length > 0;
 
   const handleNativeShare = async () => {
     setBusy('native');
@@ -166,28 +167,41 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="vm-share-title"
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4 pb-safe"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 id="vm-share-title" className="text-base font-semibold text-slate-900">
-              Share {docs.length === 1 ? 'Report' : `${docs.length} Reports`}
-            </h2>
-            <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-              {totalFiles} {totalFiles === 1 ? 'file' : 'files'} · stays private
-            </p>
-          </div>
+    <AnimatePresence>
+      {isVisible && (
+        <motion.div
+          key="vm-share-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={TRANSITION_FAST}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/50 backdrop-blur-[3px]"
+          onClick={onClose}
+          role="presentation"
+        >
+          <motion.div
+            ref={dialogRef}
+            key="vm-share-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vm-share-title"
+            {...SHEET_SLIDE_UP}
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[var(--vm-surface-elevated)] border border-[var(--vm-border)] vm-float-shadow p-5 space-y-4 pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              aria-hidden="true"
+              className="mx-auto -mt-1 mb-1 h-1 w-10 rounded-full bg-[var(--vm-border-strong)] sm:hidden"
+            />
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 id="vm-share-title" className="text-base font-semibold text-slate-900">
+                  Share {docs.length === 1 ? 'Report' : `${docs.length} Reports`}
+                </h2>
+                <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                  {totalFiles} {totalFiles === 1 ? 'file' : 'files'} · stays private
+                </p>
+              </div>
           <button
             ref={closeBtnRef}
             type="button"
@@ -310,7 +324,9 @@ export function ShareModal({ open, docs, memberNameById, onClose }: ShareModalPr
             {error}
           </div>
         )}
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

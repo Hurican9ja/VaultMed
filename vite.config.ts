@@ -98,6 +98,7 @@ export default defineConfig({
           'vendor-supabase': ['@supabase/supabase-js'],
           'vendor-router': ['react-router-dom'],
           'vendor-viewer': ['react-zoom-pan-pinch'],
+          'vendor-motion': ['motion'],
         },
       },
     },

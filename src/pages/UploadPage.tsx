@@ -1605,7 +1605,7 @@ export function UploadPage() {
               )}
 
               {/* Sticky Mobile Save All Bar */}
-              <div className="sticky bottom-[70px] md:static z-20 -mx-4 px-4 py-2.5 md:mx-0 md:px-0 md:py-0 bg-slate-50/95 md:bg-transparent backdrop-blur md:backdrop-blur-none border-t border-slate-200 md:border-0 flex items-center justify-end gap-3">
+              <div className="sticky bottom-[70px] md:static z-20 -mx-4 px-4 py-2.5 md:mx-0 md:px-0 md:py-0 vm-floating-canvas md:bg-transparent md:backdrop-blur-none border-t border-[var(--vm-border)] md:border-0 flex items-center justify-end gap-3">
                 {batchSaveProgress && (
                   <span className="text-xs font-medium text-teal-700 tabular-nums">
                     Saving {batchSaveProgress.current}/{batchSaveProgress.total}…
@@ -2142,7 +2142,7 @@ export function UploadPage() {
             </div>
           )}
 
-          <div className="sticky bottom-[70px] md:static z-20 -mx-4 px-4 py-2.5 md:mx-0 md:px-0 md:py-0 bg-slate-50/95 md:bg-transparent backdrop-blur md:backdrop-blur-none border-t border-slate-200 md:border-0 flex items-center justify-end gap-3">
+          <div className="sticky bottom-[70px] md:static z-20 -mx-4 px-4 py-2.5 md:mx-0 md:px-0 md:py-0 vm-floating-canvas md:bg-transparent md:backdrop-blur-none border-t border-[var(--vm-border)] md:border-0 flex items-center justify-end gap-3">
             {uploadProgress && (
               <span className="text-xs text-teal-700 font-medium">{uploadProgress}</span>
             )}

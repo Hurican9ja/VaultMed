@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'motion/react';
 import { CheckCircle2, Loader2, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
+import { FADE_SLIDE_UP } from '../lib/motion';
 import { getSavedTheme, setTheme, type ThemeMode } from '../lib/theme';
 
 export function LoginPage() {
@@ -72,7 +74,10 @@ export function LoginPage() {
       >
         {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
       </button>
-      <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+      <motion.div
+        {...FADE_SLIDE_UP}
+        className="w-full max-w-md bg-[var(--vm-surface)] rounded-3xl border border-[var(--vm-border)] shadow-[var(--vm-card-shadow)] p-6 sm:p-8 space-y-6"
+      >
         <div className="text-center space-y-2">
           <div className="w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center mx-auto shadow-xs">
             <ShieldCheck className="w-8 h-8" />
@@ -218,10 +223,10 @@ export function LoginPage() {
           </p>
         </details>
 
-        <p className="text-[11px] text-center text-slate-500">
+        <p className="text-xs text-center text-slate-500">
           Your reports stay private and are never shown to the public.
         </p>
-      </div>
+      </motion.div>
     </div>
   );
 }
