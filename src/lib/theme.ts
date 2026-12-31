@@ -11,7 +11,9 @@ export const THEME_CHANGE_EVENT = 'vaultmed-theme-change';
 
 const THEME_STORAGE_KEY = 'vaultmed_theme_v1';
 const THEME_BG_KEY = 'vaultmed_theme_bg_v1';
+const THEME_SURFACE_KEY = 'vaultmed_theme_surface_v1';
 const THEME_PRESET_KEY = 'vaultmed_theme_preset_v1';
+const THEME_V5_MIGRATED_KEY = 'vaultmed_theme_v5_migrated';
 const LAST_LIGHT_KEY = 'vaultmed_last_light_theme_v1';
 const LAST_DARK_KEY = 'vaultmed_last_dark_theme_v1';
 
@@ -131,9 +133,10 @@ export function applyThemePreset(preset: ThemePreset): void {
   );
   s.setProperty('--vm-accent-text', preset.accent);
 
-  // Keep mobile browser address bar color synced with active theme background
+  // Sync status bar & mobile nav bar seamlessly with the exact header/footer surface color
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
-    meta.setAttribute('content', preset.background);
+    meta.removeAttribute('media');
+    meta.setAttribute('content', preset.surface);
   });
 }
 
@@ -144,6 +147,8 @@ export function setThemePreset(id: string): ThemePreset {
     localStorage.setItem(THEME_PRESET_KEY, preset.id);
     localStorage.setItem(THEME_STORAGE_KEY, preset.mode);
     localStorage.setItem(THEME_BG_KEY, preset.background);
+    localStorage.setItem(THEME_SURFACE_KEY, preset.surface);
+    localStorage.setItem(THEME_V5_MIGRATED_KEY, '1');
     localStorage.setItem(
       preset.mode === 'dark' ? LAST_DARK_KEY : LAST_LIGHT_KEY,
       preset.id,
@@ -177,9 +182,22 @@ export function setTheme(mode: ThemeMode): void {
 }
 
 export function initTheme(): ThemeMode {
+  try {
+    if (!localStorage.getItem(THEME_V5_MIGRATED_KEY)) {
+      const current = localStorage.getItem(THEME_PRESET_KEY);
+      if (current === 'midnight' || current === 'paper') {
+        const nextId = current === 'midnight' ? DEFAULT_DARK_THEME_ID : DEFAULT_LIGHT_THEME_ID;
+        localStorage.setItem(THEME_PRESET_KEY, nextId);
+      }
+      localStorage.setItem(THEME_V5_MIGRATED_KEY, '1');
+    }
+  } catch {
+    // ignore storage errors
+  }
   const preset = getSavedThemePreset();
   try {
     localStorage.setItem(THEME_BG_KEY, preset.background);
+    localStorage.setItem(THEME_SURFACE_KEY, preset.surface);
   } catch {
     // ignore storage errors
   }

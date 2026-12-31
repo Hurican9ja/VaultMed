@@ -18,7 +18,7 @@ export default defineConfig({
         name: 'VaultMed — Family Medical Vault',
         short_name: 'VaultMed',
         description: 'Private family vault for medical reports, prescriptions, discharge summaries, and scans.',
-        theme_color: '#158A9C',
+        theme_color: '#F2F7F8',
         background_color: '#F2F7F8',
         display: 'standalone',
         orientation: 'portrait-primary',

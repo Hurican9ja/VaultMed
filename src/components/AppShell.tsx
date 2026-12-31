@@ -433,7 +433,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             </svg>
             <span className="font-bold text-sm text-slate-900">VaultMed</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Link
+              to="/stats"
+              className={`min-w-11 min-h-11 rounded-xl border flex items-center justify-center transition-colors ${
+                location.pathname.startsWith('/stats')
+                  ? 'border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-text)]'
+                  : 'border-slate-200 text-slate-600'
+              }`}
+              title="Health Stats & Trends"
+              aria-label="Health Stats and Trends"
+            >
+              <BarChart3 className="w-4 h-4" />
+            </Link>
             <button
               type="button"
               onClick={toggleTheme}

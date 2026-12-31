@@ -4,41 +4,41 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --color-vault-50: #eff4ff;
-  --color-vault-100: #dbeafe;
-  --color-vault-200: #bfdbfe;
-  --color-vault-600: #3b82f6;
-  --color-vault-700: #2563eb;
-  --color-vault-800: #1d4ed8;
-  --color-vault-900: #1e40af;
+  --color-vault-50: #e4f4f7;
+  --color-vault-100: #cceaf0;
+  --color-vault-200: #9fd6e0;
+  --color-vault-600: #158a9c;
+  --color-vault-700: #0f6d7c;
+  --color-vault-800: #0c5864;
+  --color-vault-900: #09454f;
 }
 
 /* --------------------------------------------------------------------------
- * 3-Layer Semantic Design Tokens
- *   Light: Pearl & Cobalt Sapphire (Apple Health / Linear clarity)
- *   Dark:  Obsidian Graphite & Crisp Blue (calm, razor-sharp contrast)
+ * 3-Layer Semantic Design Tokens — Care Pocket Heart v5
+ *   Light: Morning Lagoon
+ *   Dark:  Clear Night (zero blue/cyan halation)
  * -------------------------------------------------------------------------- */
 :root {
   color-scheme: light;
-  --vm-canvas: #f7f8fa;
+  --vm-canvas: #f2f7f8;
   --vm-surface: #ffffff;
   --vm-surface-elevated: #ffffff;
-  --vm-subtle: #eef1f6;
-  --vm-subtle-hover: #e3e8f0;
-  --vm-border: #e2e6ee;
-  --vm-border-strong: #cbd2df;
+  --vm-subtle: #e8f0f2;
+  --vm-subtle-hover: #dde7ea;
+  --vm-border: #d0e1e5;
+  --vm-border-strong: #aec7ce;
   --vm-input-border: color-mix(in srgb, var(--vm-text-muted) 72%, var(--vm-surface));
-  --vm-text: #111827;
-  --vm-text-secondary: #374151;
-  --vm-text-muted: #5b6474;
+  --vm-text: #102b31;
+  --vm-text-secondary: #2e4d54;
+  --vm-text-muted: #4e6f76;
 
-  --vm-accent: #2563eb;
-  --vm-accent-hover: #1d4ed8;
-  --vm-accent-soft: #eff4ff;
-  --vm-accent-soft-hover: #e0ebff;
-  --vm-accent-border: #bfdbfe;
-  --vm-accent-fg: #1e40af;
-  --vm-accent-text: #2563eb;
+  --vm-accent: #0f6d7c;
+  --vm-accent-hover: #0c5864;
+  --vm-accent-soft: #e4f4f7;
+  --vm-accent-soft-hover: #d3ebf0;
+  --vm-accent-border: #b3dce4;
+  --vm-accent-fg: #0c5864;
+  --vm-accent-text: #0f6d7c;
   --vm-on-accent: #ffffff;
 
   --vm-emerald-bg: #ecfdf5;
@@ -68,26 +68,26 @@
 
 html.dark {
   color-scheme: dark;
-  --vm-canvas: #0c0d10;
-  --vm-surface: #15171c;
-  --vm-surface-elevated: #1c1f26;
-  --vm-subtle: #1e2128;
-  --vm-subtle-hover: #272b35;
-  --vm-border: #262a33;
-  --vm-border-strong: #353b48;
+  --vm-canvas: #111518;
+  --vm-surface: #1a2024;
+  --vm-surface-elevated: #21282d;
+  --vm-subtle: #232b30;
+  --vm-subtle-hover: #2b353b;
+  --vm-border: #2c363c;
+  --vm-border-strong: #3a474f;
   --vm-input-border: color-mix(in srgb, var(--vm-text-muted) 72%, var(--vm-surface));
-  --vm-text: #f3f4f6;
-  --vm-text-secondary: #d1d5db;
-  --vm-text-muted: #9ca3af;
+  --vm-text: #f4f6f7;
+  --vm-text-secondary: #d6dde1;
+  --vm-text-muted: #a9b4ba;
 
-  --vm-accent: #2563eb;
-  --vm-accent-hover: #1d4ed8;
-  --vm-accent-soft: rgb(59 130 246 / 0.14);
-  --vm-accent-soft-hover: rgb(59 130 246 / 0.22);
-  --vm-accent-border: rgb(96 165 250 / 0.35);
-  --vm-accent-fg: #93c5fd;
-  --vm-accent-text: #60a5fa;
-  --vm-on-accent: #ffffff;
+  --vm-accent: #3cc2d4;
+  --vm-accent-hover: #53cede;
+  --vm-accent-soft: rgb(60 194 212 / 0.14);
+  --vm-accent-soft-hover: rgb(60 194 212 / 0.22);
+  --vm-accent-border: rgb(60 194 212 / 0.34);
+  --vm-accent-fg: #8ce4ef;
+  --vm-accent-text: #3cc2d4;
+  --vm-on-accent: #0b1a1e;
 
   --vm-emerald-bg: rgb(16 185 129 / 0.14);
   --vm-emerald-border: rgb(52 211 153 / 0.32);
