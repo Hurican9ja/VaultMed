@@ -40,6 +40,13 @@ import { buildGoogleFontCssUrl, sanitizeFontFamily } from './fonts';
 import { sanitizeFrontendMode } from './frontendMode';
 import { toFriendlyErrorMessage } from './friendlyErrors';
 import { formatDateDivider, getDocTitle, groupDocsIntoVisits } from './hubData';
+import {
+  compareTwoLabDocs,
+  computeLabStatusSummary,
+  computeMonthlyActivity,
+  computeOrganCounts,
+  parseRefRange,
+} from './stats';
 import { computeScaledDimensions } from './imageCompress';
 import { matchMemberFromName, normalizePersonName } from './memberMatch';
 import { extractLabTrends, canonicalizeLabTestName, parseNaturalQuery } from './queryEngine';
@@ -935,5 +942,70 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
     expect(sanitizeFrontendMode('binder')).toBe('binder');
     expect(sanitizeFrontendMode('unknown')).toBe('default');
     expect(sanitizeFrontendMode(null)).toBe('default');
+  });
+
+  it('parses lab reference ranges and computes stats summaries cleanly', () => {
+    expect(parseRefRange('4.0-5.6')).toEqual({ low: 4, high: 5.6 });
+    expect(parseRefRange('< 200 mg/dL')).toEqual({ low: null, high: 200 });
+    expect(parseRefRange('> 40')).toEqual({ low: 40, high: null });
+    expect(parseRefRange('invalid')).toBeNull();
+
+    const dOld: SearchDocumentRow = {
+      id: 's1',
+      member_id: 'm1',
+      member_name: 'Rohan Sharma',
+      member_aliases: [],
+      doc_type: 'lab',
+      doc_date: '2026-09-01',
+      patient_name_raw: null,
+      doctor_name: null,
+      clinic_name: 'City Lab',
+      location: null,
+      condition_tags: ['Diabetes'],
+      test_tags: ['HbA1c'],
+      medicine_tags: [],
+      readability: 'full',
+      note: null,
+      files: [],
+      lab_values: [
+        { test: 'HbA1c', value: '7.4', unit: '%', ref_range: '4.0-5.6', flag: 'high' },
+        { test: 'FBS', value: '104', unit: 'mg/dL', flag: 'normal' },
+      ],
+      created_at: '2026-09-01T00:00:00Z',
+      updated_at: '2026-09-01T00:00:00Z',
+    };
+    const dNew: SearchDocumentRow = {
+      ...dOld,
+      id: 's2',
+      doc_date: '2026-12-19',
+      lab_values: [
+        { test: 'HbA1c', value: '6.8', unit: '%', ref_range: '4.0-5.6', flag: 'high' },
+        { test: 'FBS', value: '98', unit: 'mg/dL', flag: 'normal' },
+        { test: 'Vitamin D', value: '19', unit: 'ng/mL', flag: 'low' },
+      ],
+      created_at: '2026-12-19T00:00:00Z',
+      updated_at: '2026-12-19T00:00:00Z',
+    };
+
+    expect(computeLabStatusSummary([dOld, dNew])).toEqual({
+      normal: 1,
+      high: 1,
+      low: 1,
+      unknown: 0,
+      total: 3,
+    });
+
+    const monthly = computeMonthlyActivity([dOld, dNew]);
+    expect(monthly.map((m) => m.key)).toEqual(['2026-09', '2026-12']);
+
+    const diff = compareTwoLabDocs(dOld, dNew);
+    const hba1c = diff.find((r) => r.key === 'hba1c');
+    expect(hba1c?.delta).toBe(-0.6);
+    expect(hba1c?.direction).toBe('down');
+    expect(diff.find((r) => r.key === 'vitamin_d')?.direction).toBe('new');
+
+    const organs = computeOrganCounts([dNew], []);
+    expect(organs.find((o) => o.id === 'sugar')?.docCount).toBe(1);
+    expect(organs.find((o) => o.id === 'vitamins')?.docCount).toBe(1);
   });
 });

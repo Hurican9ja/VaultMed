@@ -52,6 +52,9 @@ const ProfilePage = lazy(() =>
 const FilesExplorerPage = lazy(() =>
   import('./pages/FilesExplorerPage').then((m) => ({ default: m.FilesExplorerPage })),
 );
+const StatsPage = lazy(() =>
+  import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })),
+);
 const ChatHubPage = lazy(() =>
   import('./pages/ChatHubPage').then((m) => ({ default: m.ChatHubPage })),
 );
@@ -110,6 +113,7 @@ export function App() {
                             <Route path="/profiles" element={<ProfilesDirectoryPage />} />
                             <Route path="/profiles/:userId" element={<ProfilePage />} />
                             <Route path="/files" element={<FilesExplorerPage />} />
+                            <Route path="/stats" element={<StatsPage />} />
                             <Route path="/chat" element={<ChatHubPage />} />
                             <Route path="/binder" element={<BinderHubPage />} />
                             <Route path="/trash" element={<TrashPage />} />

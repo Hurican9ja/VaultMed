@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BarChart3,
   BookOpen,
   ChevronRight,
   Download,
@@ -146,6 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const desktopNavItems = [
     { to: '/', label: 'Home', icon: Home, end: true, badge: 0, pill: '' },
+    { to: '/stats', label: 'Stats', icon: BarChart3, end: false, badge: 0, pill: '' },
     { to: '/medicines', label: 'Medicines', icon: Pill, end: false, badge: 0, pill: '' },
     { to: '/members', label: 'Family', icon: Users, end: false, badge: 0, pill: '' },
     {
@@ -490,6 +492,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ChevronRight className="w-4 h-4 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
               </Link>
             )}
+            <Link
+              to="/stats"
+              onClick={() => setAccountSheetOpen(false)}
+              className="min-h-12 px-3 rounded-xl hover:bg-[var(--vm-subtle)] flex items-center justify-between text-sm font-medium text-[var(--vm-text)] transition-colors"
+            >
+              <span className="flex items-center gap-3">
+                <BarChart3 className="w-5 h-5 text-[var(--vm-accent-text)] shrink-0" aria-hidden="true" />
+                Health Stats &amp; Trends
+              </span>
+              <ChevronRight className="w-4 h-4 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
+            </Link>
             <Link
               to="/chat"
               onClick={() => setAccountSheetOpen(false)}
