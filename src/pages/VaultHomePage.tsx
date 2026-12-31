@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarClock,
-  CalendarPlus,
   CheckSquare,
   Download,
   FileText,
+  LayoutGrid,
+  List,
   Loader2,
   Pill,
   Pin,
+  Plus,
   PlusCircle,
   Search,
   Share2,
@@ -21,9 +23,12 @@ import {
 } from 'lucide-react';
 import { DocumentCard } from '../components/DocumentCard';
 import { FilterBar } from '../components/FilterBar';
+import { HomeBentoHub } from '../components/HomeBentoHub';
 import { LabTrendCard } from '../components/LabTrendCard';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { SegmentedControl } from '../components/ui';
+import { VisualReportTile } from '../components/VisualReportTile';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
 import {
@@ -64,6 +69,25 @@ const QUICK_PROMPTS = [
   { label: 'Next Visits', query: 'follow-up' },
 ];
 
+const HOME_FEED_VIEW_KEY = 'vaultmed_home_feed_view_v1';
+
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function getFirstName(fullName: unknown, email: unknown): string {
+  if (typeof fullName === 'string' && fullName.trim()) {
+    return fullName.trim().split(/\s+/)[0]!;
+  }
+  if (typeof email === 'string' && email.includes('@')) {
+    return '';
+  }
+  return '';
+}
+
 export function VaultHomePage() {
   const toast = useToast();
   const { user, isAdmin } = useAuth();
@@ -80,6 +104,22 @@ export function VaultHomePage() {
 
   const [homePins, setHomePins] = useState(() => getHomePins(user?.id));
   const [savingOfflinePinId, setSavingOfflinePinId] = useState<string | null>(null);
+  const [feedView, setFeedView] = useState<'cards' | 'gallery'>(() => {
+    try {
+      return localStorage.getItem(HOME_FEED_VIEW_KEY) === 'gallery' ? 'gallery' : 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+
+  const changeFeedView = (next: 'cards' | 'gallery') => {
+    setFeedView(next);
+    try {
+      localStorage.setItem(HOME_FEED_VIEW_KEY, next);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   useEffect(() => {
     const sync = () => setHomePins(getHomePins(user?.id));
@@ -127,7 +167,6 @@ export function VaultHomePage() {
     return () => clearTimeout(timer);
   }, [filters.query]);
 
-  // Clear stale AI answer whenever the user edits the search query
   useEffect(() => {
     setAiAnswer(null);
     setAiError(null);
@@ -145,7 +184,6 @@ export function VaultHomePage() {
 
   useEffect(() => {
     setError(null);
-    // Skip redundant Supabase RPC on initial unfiltered Home load — VaultCacheContext already fetched recentDocs
     if (!hasActiveSearchOrFilter) {
       setResults(recentDocs);
       setMatchedMeds([]);
@@ -210,14 +248,6 @@ export function VaultHomePage() {
   const memberNameById = useMemo(
     () => new Map(members.map((m) => [m.id, m.full_name])),
     [members],
-  );
-
-  const pinnedMembers = useMemo(
-    () =>
-      homePins.memberIds
-        .map((id) => members.find((m) => m.id === id))
-        .filter((m): m is NonNullable<typeof m> => Boolean(m)),
-    [homePins.memberIds, members],
   );
 
   const pinnedHomeDocs = useMemo(
@@ -296,6 +326,19 @@ export function VaultHomePage() {
     );
   }, [recentDocs]);
 
+  const handleAddCalendar = (doc: SearchDocumentRow) => {
+    if (!doc.follow_up_date) return;
+    downloadFollowUpIcs({
+      title: `Follow-up: ${doc.member_name}${doc.doctor_name ? ` — ${doc.doctor_name}` : ''}`,
+      date: doc.follow_up_date,
+      location: doc.clinic_name || doc.location || undefined,
+      description:
+        doc.note || doc.ai_summary || `VaultMed follow-up reminder for ${doc.member_name}.`,
+      uid: `vaultmed-followup-${doc.id}@vaultmed.app`,
+    });
+    toast({ message: 'Calendar reminder downloaded.', tone: 'success' });
+  };
+
   const hasFilters = Boolean(
     filters.query.trim() ||
       filters.memberId ||
@@ -322,7 +365,6 @@ export function VaultHomePage() {
     setAiAnswer(null);
 
     try {
-      // Include broader recent context for indirect questions if filtered results are sparse
       const docsContext = results.length > 0 ? results : recentDocs;
       const medsContext = matchedMeds.length > 0 ? matchedMeds : cachedMedicines;
       const answer = await askVaultAi(question, {
@@ -367,36 +409,40 @@ export function VaultHomePage() {
     }
   };
 
+  const firstName = getFirstName(user?.user_metadata?.full_name, user?.email);
+  const greeting = firstName ? `${getGreeting()}, ${firstName}` : getGreeting();
+  const activeDocsCount = recentDocs.filter((d) => !d.deleted_at).length;
+  const activeMedsCount = cachedMedicines.filter((m) => m.active).length;
+
+  const showBento = !hasFilters && !offlineOnly && members.length > 0 && activeDocsCount > 0;
+
   return (
-    <div className={`space-y-4 ${selectMode ? 'pb-24 md:pb-16' : ''}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Family Health Records</h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Find any report, prescription, or medicine in seconds.
+    <div className={`space-y-6 ${selectMode ? 'pb-24 md:pb-16' : ''}`}>
+      {/* Warm Personal Hero Header */}
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--vm-text)] leading-tight text-balance">
+            {greeting}
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] tabular-nums">
+            {activeDocsCount > 0
+              ? `${activeDocsCount} ${activeDocsCount === 1 ? 'record' : 'records'} · ${members.length} ${
+                  members.length === 1 ? 'person' : 'people'
+                }${activeMedsCount > 0 ? ` · ${activeMedsCount} active ${activeMedsCount === 1 ? 'med' : 'meds'}` : ''}`
+              : 'Your private family health hub — ready whenever you need it.'}
           </p>
         </div>
+
         <div className="flex items-center gap-2 shrink-0">
-          {visibleResults.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectMode((s) => !s);
-                setSelectedIds([]);
-              }}
-              className={`min-h-11 px-3.5 rounded-xl border text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                selectMode
-                  ? 'border-teal-700 bg-teal-50 text-teal-900'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-              }`}
-            >
-              <CheckSquare className="w-4 h-4" aria-hidden="true" />
-              <span>{selectMode ? 'Cancel' : 'Select'}</span>
-            </button>
-          )}
+          <Link
+            to="/upload"
+            className="hidden sm:inline-flex min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold items-center gap-2 shadow-xs transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+            Add Report
+          </Link>
         </div>
-      </div>
+      </header>
 
       {/* Pending Access Request Banner (Admin only) */}
       {isAdmin && pendingRequestCount > 0 && (
@@ -410,187 +456,14 @@ export function VaultHomePage() {
               {pendingRequestCount} family {pendingRequestCount === 1 ? 'member' : 'members'} waiting for access
             </span>
           </span>
-          <span className="shrink-0 font-semibold text-teal-700">Review &amp; Approve →</span>
+          <span className="shrink-0 font-semibold text-teal-700 whitespace-nowrap">Review →</span>
         </Link>
       )}
 
-      {/* Upcoming Visit Glance Banner */}
-      {!hasFilters && nextVisitDoc && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900">
-          <Link
-            to={`/documents/${nextVisitDoc.id}`}
-            className="flex items-center gap-2 min-w-0 flex-1 hover:underline"
-          >
-            <CalendarClock className="w-4 h-4 shrink-0 text-amber-600" aria-hidden="true" />
-            <span className="font-semibold tabular-nums shrink-0">
-              Next visit: {formatDocDate(nextVisitDoc.follow_up_date ?? null)}
-            </span>
-            <span className="truncate text-slate-700">
-              · {nextVisitDoc.member_name}
-              {nextVisitDoc.doctor_name || nextVisitDoc.clinic_name
-                ? ` · ${nextVisitDoc.doctor_name || nextVisitDoc.clinic_name}`
-                : ''}
-            </span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              if (!nextVisitDoc.follow_up_date) return;
-              downloadFollowUpIcs({
-                title: `Follow-up: ${nextVisitDoc.member_name}${
-                  nextVisitDoc.doctor_name ? ` — ${nextVisitDoc.doctor_name}` : ''
-                }`,
-                date: nextVisitDoc.follow_up_date,
-                location: nextVisitDoc.clinic_name || nextVisitDoc.location || undefined,
-                description:
-                  nextVisitDoc.note ||
-                  nextVisitDoc.ai_summary ||
-                  `VaultMed follow-up reminder for ${nextVisitDoc.member_name}.`,
-                uid: `vaultmed-followup-${nextVisitDoc.id}@vaultmed.app`,
-              });
-              toast({ message: 'Calendar reminder downloaded.', tone: 'success' });
-            }}
-            className="shrink-0 min-h-9 px-3 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>+ Calendar</span>
-          </button>
-        </div>
-      )}
-
-      {/* Pinned Home Launchpad (Members + Key Reports) */}
-      {!hasFilters && !offlineOnly && (pinnedMembers.length > 0 || pinnedHomeDocs.length > 0) && (
-        <section className="space-y-3" aria-label="Pinned to Home">
-          {pinnedMembers.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <Pin className="w-3 h-3 text-teal-700" aria-hidden="true" />
-                <span>Pinned Family</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {pinnedMembers.map((m) => {
-                  const activeMedCount = cachedMedicines.filter(
-                    (med) => med.member_id === m.id && med.active,
-                  ).length;
-                  const latestDoc = recentDocs.find((d) => d.member_id === m.id && !d.deleted_at);
-                  return (
-                    <div
-                      key={m.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 hover:border-teal-300 transition-colors"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-9 h-9 rounded-full border text-xs font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
-                            m.id,
-                          )}`}
-                          aria-hidden="true"
-                        >
-                          {getMemberInitials(m.full_name)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <Link
-                            to={`/members/${m.id}`}
-                            className="text-sm font-semibold text-slate-900 hover:text-teal-700 truncate block"
-                          >
-                            {m.full_name}
-                          </Link>
-                          <div className="text-xs text-slate-500 truncate tabular-nums">
-                            {activeMedCount} active {activeMedCount === 1 ? 'med' : 'meds'}
-                            {latestDoc ? ` · Last ${formatDocDate(latestDoc.doc_date)}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setFilters((prev) => ({ ...prev, memberId: m.id }))}
-                          className="flex-1 min-h-10 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
-                        >
-                          Reports
-                        </button>
-                        <Link
-                          to={`/members/${m.id}/visit`}
-                          className="flex-1 min-h-10 px-2.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-xs font-semibold text-teal-900 inline-flex items-center justify-center gap-1 whitespace-nowrap"
-                        >
-                          <Stethoscope className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          Visit Mode
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {pinnedHomeDocs.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <Pin className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                <span>Pinned Reports</span>
-              </div>
-              <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
-                {pinnedHomeDocs.map((doc) => {
-                  const offlineSaved = pinnedDocIds.has(doc.id);
-                  return (
-                    <div
-                      key={doc.id}
-                      className="shrink-0 w-64 rounded-2xl border border-teal-200 bg-white p-3.5 flex flex-col justify-between gap-2.5"
-                    >
-                      <Link to={`/documents/${doc.id}`} className="space-y-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold whitespace-nowrap">
-                            {DOC_TYPE_SHORT[doc.doc_type]}
-                          </span>
-                          <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                            {formatDocDate(doc.doc_date)}
-                          </span>
-                        </div>
-                        <div className="text-sm font-semibold text-slate-900 truncate">
-                          {doc.clinic_name || doc.doctor_name || doc.test_tags[0] || doc.condition_tags[0] || 'Medical Record'}
-                        </div>
-                        <div className="text-xs text-slate-500 truncate">{doc.member_name}</div>
-                      </Link>
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                        {offlineSaved ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 whitespace-nowrap">
-                            <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Offline ready
-                          </span>
-                        ) : !isOffline && (doc.files?.length ?? 0) > 0 ? (
-                          <button
-                            type="button"
-                            disabled={savingOfflinePinId === doc.id}
-                            onClick={() => void handleSavePinOffline(doc)}
-                            className="text-xs font-semibold text-teal-700 hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                          >
-                            <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            {savingOfflinePinId === doc.id ? 'Saving…' : 'Keep offline'}
-                          </button>
-                        ) : (
-                          <span className="text-xs text-slate-400">Pinned</span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleHomePin(doc)}
-                          aria-label="Unpin report from Home"
-                          className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap"
-                        >
-                          Unpin
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Sticky Unified Search Bar + Family Strip (Floating Frosted Chrome) */}
+      {/* Floating Pill Search Bar (Always Easy to Reach) */}
       <div className="sticky top-[61px] md:top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 vm-floating-canvas space-y-2.5">
-        <div className="flex items-center gap-1.5 rounded-2xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] pl-3.5 pr-1.5 py-1.5 shadow-[var(--vm-card-shadow)] focus-within:border-[var(--vm-accent)] focus-within:ring-2 focus-within:ring-teal-600/20 transition-[border-color,box-shadow] duration-150">
-          <Search className="w-5 h-5 text-slate-400 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-1.5 rounded-2xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] pl-4 pr-1.5 py-1.5 shadow-[var(--vm-card-shadow)] focus-within:border-[var(--vm-accent)] focus-within:ring-2 focus-within:ring-teal-600/20 transition-[border-color,box-shadow] duration-150">
+          <Search className="w-5 h-5 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
           <input
             type="search"
             value={filters.query}
@@ -603,7 +476,7 @@ export function VaultHomePage() {
             <button
               type="button"
               onClick={() => setFilters((prev) => ({ ...prev, query: '' }))}
-              className="min-w-11 min-h-11 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+              className="min-w-11 min-h-11 rounded-full hover:bg-[var(--vm-subtle)] flex items-center justify-center text-[var(--vm-text-muted)] cursor-pointer shrink-0"
               aria-label="Clear search"
             >
               <X className="w-4 h-4" />
@@ -613,13 +486,13 @@ export function VaultHomePage() {
             type="button"
             onClick={() => setShowAdvanced((s) => !s)}
             aria-expanded={showAdvanced}
-            className={`shrink-0 min-h-10 px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`shrink-0 min-h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               showAdvanced || activeFilterCount > 0
-                ? 'bg-teal-50 text-teal-900 border-teal-300'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                ? 'bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)] border-[var(--vm-accent-border)]'
+                : 'bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] border-[var(--vm-border)] hover:bg-[var(--vm-subtle-hover)]'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
           {aiReady && filters.query.trim().length >= 3 && !isOffline && (
@@ -627,29 +500,31 @@ export function VaultHomePage() {
               type="button"
               disabled={askingAi}
               onClick={() => void handleAskAi()}
-              className="shrink-0 min-h-10 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="shrink-0 min-h-10 px-3 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
               title="Answer using only matching records with clickable citations"
             >
               {askingAi ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               )}
               <span>Ask AI</span>
             </button>
           )}
         </div>
 
-        <FilterBar
-          members={members}
-          filters={filters}
-          showAdvanced={showAdvanced}
-          onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-          onReset={() => {
-            setFilters(EMPTY_FILTERS);
-            setOfflineOnly(false);
-          }}
-        />
+        {(showAdvanced || hasActiveSearchOrFilter) && (
+          <FilterBar
+            members={members}
+            filters={filters}
+            showAdvanced={showAdvanced}
+            onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
+            onReset={() => {
+              setFilters(EMPTY_FILTERS);
+              setOfflineOnly(false);
+            }}
+          />
+        )}
 
         {!showAdvanced &&
           (filters.docType || filters.condition || filters.testTag || filters.dateFrom || filters.dateTo) && (
@@ -658,7 +533,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, docType: null }))}
-                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   {DOC_TYPE_SHORT[filters.docType]}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -668,7 +543,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, condition: null }))}
-                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   {filters.condition}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -678,7 +553,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, testTag: null }))}
-                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   Test: {filters.testTag}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -688,7 +563,7 @@ export function VaultHomePage() {
                 <button
                   type="button"
                   onClick={() => setFilters((prev) => ({ ...prev, dateFrom: null, dateTo: null }))}
-                  className="shrink-0 min-h-10 px-3 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer tabular-nums"
+                  className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer tabular-nums whitespace-nowrap"
                 >
                   {filters.dateFrom || 'Any'} → {filters.dateTo || 'Now'}
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -697,33 +572,15 @@ export function VaultHomePage() {
             </div>
           )}
 
-        {(isOffline || pinnedDocIds.size > 0) && (
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setOfflineOnly((v) => !v)}
-              aria-pressed={offlineOnly}
-              className={`shrink-0 min-h-11 px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                offlineOnly
-                  ? 'bg-teal-700 text-white border-teal-700'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
-              }`}
-            >
-              <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
-              Saved on this device ({pinnedDocIds.size})
-            </button>
-          </div>
-        )}
-
         {!hasFilters && !loading && results.length === 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-[11px] text-slate-400 shrink-0 mr-1">Try:</span>
+            <span className="text-xs text-[var(--vm-text-muted)] shrink-0 mr-1">Try:</span>
             {QUICK_PROMPTS.map((chip) => (
               <button
                 key={chip.label}
                 type="button"
                 onClick={() => setFilters((prev) => ({ ...prev, query: chip.query }))}
-                className="shrink-0 px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-teal-300 text-[11px] font-medium text-slate-600 cursor-pointer"
+                className="shrink-0 min-h-9 px-3 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-border)] hover:border-[var(--vm-accent-border)] text-xs font-medium text-[var(--vm-text-secondary)] cursor-pointer whitespace-nowrap"
               >
                 {chip.label}
               </button>
@@ -731,6 +588,86 @@ export function VaultHomePage() {
           </div>
         )}
       </div>
+
+      {/* Vibrant Bento Health Hub (Overview + Family Cards + Category Shelf) */}
+      {showBento && (
+        <HomeBentoHub
+          members={members}
+          recentDocs={recentDocs}
+          medicines={cachedMedicines}
+          pinnedMemberIds={homePins.memberIds}
+          pinnedDocIds={pinnedDocIds}
+          nextVisitDoc={nextVisitDoc}
+          activeDocType={filters.docType}
+          activeMemberId={filters.memberId}
+          onSelectDocType={(docType) => setFilters((prev) => ({ ...prev, docType }))}
+          onSelectMember={(memberId) => setFilters((prev) => ({ ...prev, memberId }))}
+          onAddCalendar={handleAddCalendar}
+        />
+      )}
+
+      {/* Pinned Reports Spotlight Shelf */}
+      {!hasFilters && !offlineOnly && pinnedHomeDocs.length > 0 && (
+        <section className="space-y-2.5" aria-label="Pinned Reports">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)]">
+            <Pin className="w-3.5 h-3.5 text-[var(--vm-accent-text)]" aria-hidden="true" />
+            <span>Pinned Reports</span>
+          </div>
+          <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1">
+            {pinnedHomeDocs.map((doc) => {
+              const offlineSaved = pinnedDocIds.has(doc.id);
+              return (
+                <div
+                  key={doc.id}
+                  className="shrink-0 w-64 rounded-2xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-3.5 flex flex-col justify-between gap-2.5"
+                >
+                  <Link to={`/documents/${doc.id}`} className="space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-lg bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold whitespace-nowrap">
+                        {DOC_TYPE_SHORT[doc.doc_type]}
+                      </span>
+                      <span className="text-xs text-[var(--vm-text-muted)] tabular-nums whitespace-nowrap">
+                        {formatDocDate(doc.doc_date)}
+                      </span>
+                    </div>
+                    <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
+                      {doc.clinic_name || doc.doctor_name || doc.test_tags[0] || doc.condition_tags[0] || 'Medical Record'}
+                    </div>
+                    <div className="text-xs text-[var(--vm-text-muted)] truncate">{doc.member_name}</div>
+                  </Link>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--vm-border)]">
+                    {offlineSaved ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--vm-emerald-fg)] whitespace-nowrap">
+                        <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Offline ready
+                      </span>
+                    ) : !isOffline && (doc.files?.length ?? 0) > 0 ? (
+                      <button
+                        type="button"
+                        disabled={savingOfflinePinId === doc.id}
+                        onClick={() => void handleSavePinOffline(doc)}
+                        className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        {savingOfflinePinId === doc.id ? 'Saving…' : 'Keep offline'}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-[var(--vm-text-muted)]">Pinned</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleHomePin(doc)}
+                      aria-label="Unpin report from Home"
+                      className="text-xs font-medium text-[var(--vm-text-muted)] hover:text-[var(--vm-text)] cursor-pointer whitespace-nowrap"
+                    >
+                      Unpin
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Screen-reader live result count */}
       {!loading && (
@@ -742,14 +679,14 @@ export function VaultHomePage() {
       {/* Offline / Intent Info Row */}
       {(usedOffline || (parsedQuery && (parsedQuery.inferredMemberName || parsedQuery.displayTokens.length > 0))) &&
         !loading && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--vm-text-muted)]">
             {usedOffline && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-medium">
-                <WifiOff className="w-3 h-3" /> Searching saved offline reports
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--vm-amber-bg)] border border-[var(--vm-amber-border)] text-[var(--vm-amber-fg)] font-medium">
+                <WifiOff className="w-3.5 h-3.5" /> Searching saved offline reports
               </span>
             )}
             {parsedQuery?.inferredMemberName && !filters.memberId && (
-              <span className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 font-medium">
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] font-medium">
                 For: {parsedQuery.inferredMemberName}
               </span>
             )}
@@ -760,7 +697,7 @@ export function VaultHomePage() {
                 {parsedQuery.displayTokens.map((t) => (
                   <span
                     key={t}
-                    className="inline-block mr-1 px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-medium"
+                    className="inline-block mr-1 px-1.5 py-0.5 rounded bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] font-medium"
                   >
                     {t}
                   </span>
@@ -772,10 +709,10 @@ export function VaultHomePage() {
 
       {/* Grounded Ask VaultMed AI Answer Card */}
       {(aiAnswer || aiError || askingAi) && (
-        <section className="rounded-2xl border border-teal-200 bg-teal-50 p-4 space-y-2.5">
+        <section className="rounded-2xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-teal-900">
-              <Sparkles className="w-4 h-4 text-teal-700" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--vm-accent-fg)]">
+              <Sparkles className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
               Answer from Your Saved Reports
             </div>
             <button
@@ -784,32 +721,32 @@ export function VaultHomePage() {
                 setAiAnswer(null);
                 setAiError(null);
               }}
-              className="min-w-10 min-h-10 rounded-lg hover:bg-black/5 flex items-center justify-center text-teal-800 cursor-pointer"
+              className="min-w-10 min-h-10 rounded-lg hover:bg-black/5 flex items-center justify-center text-[var(--vm-accent-fg)] cursor-pointer"
               aria-label="Close AI answer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
           {askingAi && (
-            <div className="flex items-center gap-2 text-xs text-teal-900">
+            <div className="flex items-center gap-2 text-xs text-[var(--vm-accent-fg)]">
               <Loader2 className="w-4 h-4 animate-spin" />
               Checking matching records and medicines…
             </div>
           )}
 
-          {aiError && <p className="text-xs text-rose-800">{aiError}</p>}
+          {aiError && <p className="text-xs text-[var(--vm-rose-fg)]">{aiError}</p>}
 
           {aiAnswer && (
             <>
-              <p className="text-sm text-slate-900 leading-relaxed">{aiAnswer.answer}</p>
+              <p className="text-sm text-[var(--vm-text)] leading-relaxed">{aiAnswer.answer}</p>
               {aiAnswer.citations.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {aiAnswer.citations.map((cit) => (
                     <Link
                       key={`${cit.type}-${cit.id}`}
                       to={cit.type === 'document' ? `/documents/${cit.id}` : '/medicines'}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-900 text-[11px] font-medium hover:border-teal-400"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-medium hover:border-[var(--vm-accent)]"
                     >
                       {cit.type === 'document' ? (
                         <FileText className="w-3 h-3" aria-hidden="true" />
@@ -821,7 +758,7 @@ export function VaultHomePage() {
                   ))}
                 </div>
               )}
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-[var(--vm-text-muted)]">
                 Always double-check against the original report.
               </p>
             </>
@@ -833,11 +770,11 @@ export function VaultHomePage() {
       {matchedMeds.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 uppercase tracking-wide">
-              <Pill className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--vm-text-muted)] uppercase tracking-wide">
+              <Pill className="w-3.5 h-3.5 text-[var(--vm-accent-text)]" aria-hidden="true" />
               Matching Medicines ({matchedMeds.length})
             </div>
-            <Link to="/medicines" className="text-xs font-medium text-teal-700 hover:underline">
+            <Link to="/medicines" className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline">
               Open Meds
             </Link>
           </div>
@@ -846,35 +783,27 @@ export function VaultHomePage() {
               <Link
                 key={med.id}
                 to="/medicines"
-                className={`shrink-0 min-w-[185px] max-w-[240px] rounded-xl border p-3 bg-white hover:border-teal-300 transition-colors ${
-                  med.active ? 'border-slate-200' : 'border-dashed border-slate-300 opacity-75'
+                className={`shrink-0 min-w-[190px] max-w-[240px] rounded-2xl border p-3.5 bg-[var(--vm-surface)] hover:border-[var(--vm-accent-border)] transition-colors ${
+                  med.active ? 'border-[var(--vm-border)]' : 'border-dashed border-[var(--vm-border-strong)] opacity-75'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-semibold text-slate-900 truncate">
+                  <span className="text-xs font-semibold text-[var(--vm-text)] truncate">
                     {med.brand_name}
                   </span>
                   {!med.active && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--vm-subtle)] text-[var(--vm-text-muted)]">
                       Past
                     </span>
                   )}
                 </div>
                 {med.generic_salt && (
-                  <p className="text-[11px] text-slate-500 truncate mt-0.5">{med.generic_salt}</p>
+                  <p className="text-xs text-[var(--vm-text-muted)] truncate mt-0.5">{med.generic_salt}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-1 mt-1.5 text-[10px] text-slate-600">
+                <div className="flex flex-wrap items-center gap-1 mt-1.5 text-xs text-[var(--vm-text-secondary)]">
                   <span>{memberNameById.get(med.member_id) ?? 'Family'}</span>
                   <span>·</span>
                   <span>{MEDICINE_FORM_LABEL[med.form] ?? med.form}</span>
-                  {med.timing.length > 0 && (
-                    <>
-                      <span>·</span>
-                      <span className="text-teal-700 font-medium capitalize">
-                        {med.timing.join('/')}
-                      </span>
-                    </>
-                  )}
                 </div>
               </Link>
             ))}
@@ -885,17 +814,17 @@ export function VaultHomePage() {
       {/* Matching Family Health Cards above search results */}
       {matchingPeople.length > 0 && !loading && (
         <section className="space-y-2" aria-label="Matching family members">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)]">
             Matching People
           </div>
           <div className="flex flex-wrap gap-2">
             {matchingPeople.map((m) => (
               <div
                 key={m.id}
-                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2"
+                className="inline-flex items-center gap-2 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 py-2"
               >
                 <span
-                  className={`w-7 h-7 rounded-full border text-[10px] font-bold flex items-center justify-center ${getMemberAvatarTone(
+                  className={`w-7 h-7 rounded-full border text-xs font-bold flex items-center justify-center ${getMemberAvatarTone(
                     m.id,
                   )}`}
                   aria-hidden="true"
@@ -904,13 +833,13 @@ export function VaultHomePage() {
                 </span>
                 <Link
                   to={`/members/${m.id}`}
-                  className="text-sm font-semibold text-slate-900 hover:text-teal-700"
+                  className="text-sm font-semibold text-[var(--vm-text)] hover:text-[var(--vm-accent-text)]"
                 >
                   {m.full_name}
                 </Link>
                 <Link
                   to={`/members/${m.id}/visit`}
-                  className="min-h-8 px-2 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold inline-flex items-center gap-1"
+                  className="min-h-8 px-2.5 rounded-lg bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Stethoscope className="w-3 h-3" aria-hidden="true" />
                   Visit Mode
@@ -925,120 +854,195 @@ export function VaultHomePage() {
       {trends.length > 0 && <LabTrendCard trends={trends} />}
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="rounded-xl border border-[var(--vm-rose-border)] bg-[var(--vm-rose-bg)] p-3 text-sm text-[var(--vm-rose-fg)]">
           {error}
+        </div>
+      )}
+
+      {/* Feed Toolbar: Title · Offline pill · Cards|Gallery Switcher · Select */}
+      {(visibleResults.length > 0 || offlineOnly || pinnedDocIds.size > 0) && !loading && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-sm font-bold text-[var(--vm-text)]">
+              {hasFilters ? 'Matching Reports' : 'Recent Records'}
+            </h2>
+            <span className="text-xs font-medium text-[var(--vm-text-muted)] tabular-nums">
+              {visibleResults.length}
+            </span>
+            {(isOffline || pinnedDocIds.size > 0) && (
+              <button
+                type="button"
+                onClick={() => setOfflineOnly((v) => !v)}
+                aria-pressed={offlineOnly}
+                className={`min-h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                  offlineOnly
+                    ? 'bg-[var(--vm-accent)] text-[var(--vm-on-accent)] border-[var(--vm-accent)]'
+                    : 'bg-[var(--vm-surface)] text-[var(--vm-text-secondary)] border-[var(--vm-border)] hover:border-[var(--vm-accent-border)]'
+                }`}
+              >
+                <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Offline ({pinnedDocIds.size})
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {visibleResults.length > 0 && (
+              <SegmentedControl
+                layoutId="home-feed-view"
+                ariaLabel="Report layout"
+                size="sm"
+                value={feedView}
+                onChange={changeFeedView}
+                options={[
+                  { value: 'cards', label: 'Cards', icon: <List className="w-3.5 h-3.5" aria-hidden="true" /> },
+                  { value: 'gallery', label: 'Gallery', icon: <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" /> },
+                ]}
+              />
+            )}
+            {visibleResults.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectMode((s) => !s);
+                  setSelectedIds([]);
+                }}
+                className={`min-h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                  selectMode
+                    ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)]'
+                    : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{selectMode ? 'Cancel' : 'Select'}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {/* Results */}
       {loading ? (
-        <div className="space-y-3" aria-label="Loading records">
-          {[1, 2, 3].map((n) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Loading records">
+          {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 animate-pulse"
+              className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 space-y-3 animate-pulse"
             >
               <div className="flex items-center gap-2">
-                <div className="h-5 w-12 rounded-md bg-slate-200/70" />
-                <div className="h-4 w-28 rounded bg-slate-200/70" />
-                <div className="h-4 w-20 rounded bg-slate-200/70" />
+                <div className="h-5 w-14 rounded-lg bg-[var(--vm-subtle)]" />
+                <div className="h-4 w-24 rounded bg-[var(--vm-subtle)]" />
               </div>
-              <div className="h-5 w-2/3 rounded bg-slate-200/70" />
-              <div className="flex gap-2">
-                <div className="h-5 w-16 rounded-full bg-slate-100" />
-                <div className="h-5 w-20 rounded-full bg-slate-100" />
-              </div>
+              <div className="h-5 w-3/4 rounded bg-[var(--vm-subtle)]" />
+              <div className="h-4 w-1/2 rounded bg-[var(--vm-subtle)]" />
             </div>
           ))}
         </div>
       ) : visibleResults.length > 0 ? (
         <div className="space-y-6">
           {monthGroups.map((group, groupIdx) => (
-            <section key={group.key} className="space-y-2.5">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <section key={group.key} className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--vm-text-muted)] whitespace-nowrap">
                   {group.label}
-                </h2>
-                <div className="h-px flex-1 bg-slate-200" />
+                </h3>
+                <div className="h-px flex-1 bg-[var(--vm-border)]" />
               </div>
-              <div className="space-y-3">
-                {group.docs.map((doc, idx) => (
-                  <DocumentCard
-                    key={doc.id}
-                    doc={doc}
-                    highlightLatest={Boolean(parsedQuery?.wantsLatest && groupIdx === 0 && idx === 0)}
-                    isOfflineSaved={pinnedDocIds.has(doc.id)}
-                    isHomePinned={homePins.docIds.includes(doc.id)}
-                    selectable={selectMode}
-                    selected={selectedIds.includes(doc.id)}
-                    onToggleSelect={toggleSelect}
-                    onTogglePin={handleToggleHomePin}
-                    onShare={(target) => {
-                      setShareDocs([target]);
-                      setShareOpen(true);
-                    }}
-                  />
-                ))}
-              </div>
+
+              {feedView === 'gallery' ? (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5">
+                  {group.docs.map((doc) => (
+                    <VisualReportTile
+                      key={doc.id}
+                      doc={doc}
+                      isOfflineSaved={pinnedDocIds.has(doc.id)}
+                      isHomePinned={homePins.docIds.includes(doc.id)}
+                      selectable={selectMode}
+                      selected={selectedIds.includes(doc.id)}
+                      onToggleSelect={toggleSelect}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {group.docs.map((doc, idx) => (
+                    <DocumentCard
+                      key={doc.id}
+                      doc={doc}
+                      highlightLatest={Boolean(parsedQuery?.wantsLatest && groupIdx === 0 && idx === 0)}
+                      isOfflineSaved={pinnedDocIds.has(doc.id)}
+                      isHomePinned={homePins.docIds.includes(doc.id)}
+                      selectable={selectMode}
+                      selected={selectedIds.includes(doc.id)}
+                      onToggleSelect={toggleSelect}
+                      onTogglePin={handleToggleHomePin}
+                      onShare={(target) => {
+                        setShareDocs([target]);
+                        setShareOpen(true);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
           ))}
         </div>
       ) : matchedMeds.length > 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 text-xs text-slate-600 flex items-center gap-2">
-          <CalendarClock className="w-4 h-4 text-teal-700 shrink-0" />
+        <div className="bg-[var(--vm-surface)] rounded-2xl border border-[var(--vm-border)] p-4 text-xs text-[var(--vm-text-muted)] flex items-center gap-2">
+          <CalendarClock className="w-4 h-4 text-[var(--vm-accent-text)] shrink-0" />
           <span>No matching reports found, but matching medicines are shown above.</span>
         </div>
       ) : members.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-5">
+        <div className="bg-[var(--vm-surface)] rounded-3xl border border-[var(--vm-border)] p-6 sm:p-8 space-y-5 shadow-[var(--vm-card-shadow)]">
           <div className="text-center space-y-1.5">
-            <h2 className="text-lg font-bold text-slate-900">Start in 3 simple steps</h2>
-            <p className="text-sm text-slate-500 max-w-md mx-auto">
+            <h2 className="text-lg font-bold text-[var(--vm-text)] text-balance">Start in 3 simple steps</h2>
+            <p className="text-sm text-[var(--vm-text-muted)] max-w-md mx-auto">
               Keep every family report, prescription, and medicine organized in one private place.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Link
               to="/members"
-              className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 space-y-1.5 hover:bg-teal-50 transition-colors"
+              className="rounded-2xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-4 space-y-1.5 hover:border-[var(--vm-accent)] transition-colors"
             >
-              <div className="text-xs font-bold text-teal-700">Step 1</div>
-              <div className="text-sm font-semibold text-slate-900">Add a person</div>
-              <p className="text-xs text-slate-600">Add names and nicknames like Papa or Mom.</p>
+              <div className="text-xs font-bold text-[var(--vm-accent-fg)]">Step 1</div>
+              <div className="text-sm font-semibold text-[var(--vm-text)]">Add a person</div>
+              <p className="text-xs text-[var(--vm-text-secondary)]">Add names and nicknames like Papa or Mom.</p>
             </Link>
             <Link
               to="/upload"
-              className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5 hover:border-teal-300 transition-colors"
+              className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] p-4 space-y-1.5 hover:border-[var(--vm-accent-border)] transition-colors"
             >
-              <div className="text-xs font-bold text-slate-500">Step 2</div>
-              <div className="text-sm font-semibold text-slate-900">Add a report</div>
-              <p className="text-xs text-slate-600">Snap a photo or upload a PDF.</p>
+              <div className="text-xs font-bold text-[var(--vm-text-muted)]">Step 2</div>
+              <div className="text-sm font-semibold text-[var(--vm-text)]">Add a report</div>
+              <p className="text-xs text-[var(--vm-text-muted)]">Snap a photo or upload a PDF.</p>
             </Link>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
-              <div className="text-xs font-bold text-slate-500">Step 3</div>
-              <div className="text-sm font-semibold text-slate-900">Pin what matters</div>
-              <p className="text-xs text-slate-600">Pin key reports and family cards to Home.</p>
+            <div className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] p-4 space-y-1.5">
+              <div className="text-xs font-bold text-[var(--vm-text-muted)]">Step 3</div>
+              <div className="text-sm font-semibold text-[var(--vm-text)]">Pin what matters</div>
+              <p className="text-xs text-[var(--vm-text-muted)]">Pin key reports and family cards to Home.</p>
             </div>
           </div>
           <div className="text-center">
             <Link
               to="/members"
-              className="inline-flex min-h-11 px-5 items-center gap-2 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800"
+              className="inline-flex min-h-11 px-5 items-center gap-2 rounded-xl bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-sm font-semibold hover:bg-[var(--vm-accent-hover)]"
             >
               <Users className="w-4 h-4" /> Add First Family Member
             </Link>
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-3">
-          <Search className="w-10 h-10 text-slate-300 mx-auto" />
-          <h2 className="text-base font-semibold text-slate-900">
+        <div className="bg-[var(--vm-surface)] rounded-3xl border border-dashed border-[var(--vm-border-strong)] p-8 text-center space-y-3">
+          <Search className="w-10 h-10 text-[var(--vm-text-muted)] opacity-50 mx-auto" />
+          <h2 className="text-base font-semibold text-[var(--vm-text)]">
             {offlineOnly
               ? 'No matching reports saved on this device'
               : hasFilters
                 ? 'No matching reports'
                 : 'No reports saved yet'}
           </h2>
-          <p className="text-sm text-slate-500 max-w-sm mx-auto">
+          <p className="text-sm text-[var(--vm-text-muted)] max-w-sm mx-auto">
             {offlineOnly
               ? 'Open any report while online and tap Save Offline to keep an encrypted copy here.'
               : hasFilters
@@ -1052,14 +1056,14 @@ export function VaultHomePage() {
                 setFilters(EMPTY_FILTERS);
                 setOfflineOnly(false);
               }}
-              className="inline-flex min-h-11 px-4 items-center rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex min-h-11 px-4 items-center rounded-xl border border-[var(--vm-border)] text-sm font-medium text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle)] cursor-pointer"
             >
               Clear search &amp; filters
             </button>
           ) : (
             <Link
               to="/upload"
-              className="inline-flex min-h-11 px-4 items-center gap-2 rounded-xl bg-teal-700 text-white text-sm font-medium hover:bg-teal-800"
+              className="inline-flex min-h-11 px-4 items-center gap-2 rounded-xl bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-sm font-semibold hover:bg-[var(--vm-accent-hover)]"
             >
               <PlusCircle className="w-4 h-4" /> Add first report
             </Link>
@@ -1069,9 +1073,9 @@ export function VaultHomePage() {
 
       {/* Multi-Select Floating Action Bar */}
       {selectMode && visibleResults.length > 0 && (
-        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl px-4 py-3 flex items-center justify-between gap-2">
+        <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md rounded-2xl vm-floating-chrome border border-[var(--vm-border)] vm-float-shadow px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-slate-900 tabular-nums shrink-0">
+            <span className="text-xs font-semibold text-[var(--vm-text)] tabular-nums shrink-0">
               {selectedDocs.length} selected
             </span>
             <button
@@ -1083,7 +1087,7 @@ export function VaultHomePage() {
                   setSelectedIds(visibleResults.map((d) => d.id));
                 }
               }}
-              className="text-xs font-medium text-teal-700 hover:underline cursor-pointer shrink-0"
+              className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline cursor-pointer shrink-0"
             >
               {selectedDocs.length === visibleResults.length ? 'Clear' : 'Select All'}
             </button>
@@ -1093,7 +1097,7 @@ export function VaultHomePage() {
               type="button"
               disabled={bulkDownloading || selectedDocs.length === 0}
               onClick={() => void handleBulkDownload()}
-              className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="min-h-10 px-3 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {bulkDownloading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1109,7 +1113,7 @@ export function VaultHomePage() {
                 setShareDocs(selectedDocs);
                 setShareOpen(true);
               }}
-              className="min-h-10 px-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="min-h-10 px-3.5 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Share2 className="w-3.5 h-3.5" />
               Share

@@ -559,7 +559,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div
           className={`${
-            isWideRoute ? 'max-w-[1440px]' : 'max-w-4xl'
+            isWideRoute
+              ? 'max-w-[1440px]'
+              : location.pathname === '/'
+                ? 'max-w-5xl'
+                : 'max-w-4xl'
           } mx-auto px-4 sm:px-6 py-4 sm:py-6`}
         >
           {children}

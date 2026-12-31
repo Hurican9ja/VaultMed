@@ -4,6 +4,8 @@ const LOCKED_UI_SOURCES = import.meta.glob<string>(
   [
     '../components/ui/*.tsx',
     '../components/DocumentCard.tsx',
+    '../components/HomeBentoHub.tsx',
+    '../components/VisualReportTile.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );
