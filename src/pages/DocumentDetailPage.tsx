@@ -345,11 +345,11 @@ export function DocumentDetailPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className="min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+            className="min-h-11 px-3 sm:px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
           >
             <Share2 className="w-4 h-4" aria-hidden="true" />
             <span>Share</span>
@@ -358,7 +358,7 @@ export function DocumentDetailPage() {
             type="button"
             disabled={downloading || (doc.files?.length ?? 0) === 0}
             onClick={() => void handleDownloadToDevice()}
-            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="min-h-11 px-3 sm:px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             title="Download files directly to your device"
           >
             {downloading ? (
@@ -379,7 +379,7 @@ export function DocumentDetailPage() {
               });
             }}
             aria-pressed={homePinned}
-            className={`min-h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 px-3 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
               homePinned
                 ? 'border-[var(--vm-accent)] bg-[var(--vm-surface)] text-[var(--vm-accent-fg)]'
                 : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
@@ -393,7 +393,7 @@ export function DocumentDetailPage() {
             type="button"
             disabled={pinBusy || (doc.files?.length ?? 0) === 0}
             onClick={() => void handleTogglePin()}
-            className={`min-h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+            className={`min-h-11 px-3 sm:px-3.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
               pinned
                 ? 'border-[var(--vm-emerald-border)] bg-[var(--vm-surface)] text-[var(--vm-emerald-fg)]'
                 : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)]'
@@ -409,7 +409,7 @@ export function DocumentDetailPage() {
           </button>
           <Link
             to={`/documents/${doc.id}/edit`}
-            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="min-h-11 px-3 sm:px-3.5 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Pencil className="w-4 h-4" />
             <span>Edit</span>
@@ -418,7 +418,7 @@ export function DocumentDetailPage() {
             type="button"
             disabled={deleting}
             onClick={() => void handleDelete()}
-            className="min-h-11 px-3.5 rounded-xl border border-[var(--vm-rose-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-rose-bg)] text-[var(--vm-rose-fg)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            className="min-h-11 px-3 sm:px-3.5 rounded-xl border border-[var(--vm-rose-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-rose-bg)] text-[var(--vm-rose-fg)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
             {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             <span>Delete</span>

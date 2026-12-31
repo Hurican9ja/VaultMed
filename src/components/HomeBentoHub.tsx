@@ -92,14 +92,14 @@ export function HomeBentoHub({
 
   return (
     <div className="space-y-5">
-      {/* Row 1: Vibrant Asymmetric Bento Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+      {/* Row 1: Vibrant Asymmetric Bento Grid (1 hero + 2-up mini tiles on mobile) */}
+      <div className="grid grid-cols-2 md:grid-cols-12 gap-3 sm:gap-3.5">
         {/* Hero Tile: Upcoming Visit OR Latest Report Spotlight */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: MOTION_DURATION.base, ease: EASE_OUT }}
-          className="md:col-span-6"
+          className="col-span-2 md:col-span-6"
         >
           {nextVisitDoc && nextVisitDoc.follow_up_date && visitBadge ? (
             <div className="h-full rounded-3xl border border-[var(--vm-amber-border)] bg-[var(--vm-amber-bg)] p-5 flex flex-col justify-between gap-4 shadow-[var(--vm-card-shadow)]">
@@ -199,11 +199,11 @@ export function HomeBentoHub({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: MOTION_DURATION.base, delay: 0.05, ease: EASE_OUT }}
-          className="md:col-span-3"
+          className="col-span-1 md:col-span-3"
         >
           <Link
             to="/medicines"
-            className="group h-full rounded-3xl border border-[var(--vm-emerald-border)] bg-[var(--vm-emerald-bg)] p-5 flex flex-col justify-between gap-3 shadow-[var(--vm-card-shadow)] transition-[border-color,transform] duration-200 hover:-translate-y-0.5"
+            className="group h-full rounded-3xl border border-[var(--vm-emerald-border)] bg-[var(--vm-emerald-bg)] p-4 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-3 shadow-[var(--vm-card-shadow)] transition-[border-color,transform] duration-200 hover:-translate-y-0.5"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="w-9 h-9 rounded-xl bg-[var(--vm-surface)] border border-[var(--vm-emerald-border)] flex items-center justify-center text-[var(--vm-emerald-fg)]">
@@ -248,9 +248,9 @@ export function HomeBentoHub({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: MOTION_DURATION.base, delay: 0.1, ease: EASE_OUT }}
-          className="md:col-span-3"
+          className="col-span-1 md:col-span-3"
         >
-          <div className="h-full rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] p-5 flex flex-col justify-between gap-3 shadow-[var(--vm-card-shadow)]">
+          <div className="h-full rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] p-4 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-3 shadow-[var(--vm-card-shadow)]">
             <div className="flex items-center justify-between gap-2">
               <div className="w-9 h-9 rounded-xl bg-[var(--vm-subtle)] border border-[var(--vm-border)] flex items-center justify-center text-[var(--vm-text-secondary)]">
                 <WifiOff className="w-4 h-4" aria-hidden="true" />

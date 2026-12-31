@@ -461,7 +461,7 @@ export function VaultHomePage() {
       )}
 
       {/* Floating Pill Search Bar (Always Easy to Reach) */}
-      <div className="sticky top-[61px] md:top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 vm-floating-canvas space-y-2.5">
+      <div className="sticky top-[65px] md:top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 vm-floating-canvas space-y-2.5">
         <div className="flex items-center gap-1.5 rounded-2xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] pl-4 pr-1.5 py-1.5 shadow-[var(--vm-card-shadow)] focus-within:border-[var(--vm-accent)] focus-within:ring-2 focus-within:ring-teal-600/20 transition-[border-color,box-shadow] duration-150">
           <Search className="w-5 h-5 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
           <input
