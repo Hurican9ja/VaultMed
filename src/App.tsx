@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { Loader2 } from 'lucide-react';
@@ -10,6 +10,11 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ToastProvider';
 import { AuthProvider } from './context/AuthContext';
 import { VaultCacheProvider } from './context/VaultCacheContext';
+import {
+  FRONTEND_MODE_CHANGE_EVENT,
+  getSavedFrontendMode,
+  type FrontendMode,
+} from './lib/frontendMode';
 import { VaultHomePage } from './pages/VaultHomePage';
 
 // Lazy-load secondary routes for a lean, fast initial PWA bundle
@@ -64,6 +69,23 @@ function RouteFallback() {
 }
 
 export function App() {
+  const [frontendMode, setFrontendMode] = useState<FrontendMode>(() => getSavedFrontendMode());
+
+  useEffect(() => {
+    const sync = () => setFrontendMode(getSavedFrontendMode());
+    window.addEventListener(FRONTEND_MODE_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(FRONTEND_MODE_CHANGE_EVENT, sync);
+  }, []);
+
+  const homeElement =
+    frontendMode === 'chat' ? (
+      <ChatHubPage />
+    ) : frontendMode === 'binder' ? (
+      <BinderHubPage />
+    ) : (
+      <VaultHomePage />
+    );
+
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>
@@ -77,7 +99,7 @@ export function App() {
                       <AppShell>
                         <Suspense fallback={<RouteFallback />}>
                           <Routes>
-                            <Route path="/" element={<VaultHomePage />} />
+                            <Route path="/" element={homeElement} />
                             <Route path="/upload" element={<UploadPage />} />
                             <Route path="/medicines" element={<MedicinesPage />} />
                             <Route path="/documents/:id" element={<DocumentDetailPage />} />

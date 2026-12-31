@@ -28,6 +28,11 @@ import { ProfileNamePrompt } from './ProfileNamePrompt';
 import { UserAvatar } from './UserAvatar';
 import { SheetModal } from './ui';
 import { checkServerAiStatus } from '../lib/aiSettings';
+import {
+  FRONTEND_MODE_CHANGE_EVENT,
+  getSavedFrontendMode,
+  type FrontendMode,
+} from '../lib/frontendMode';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { getHomePins, PIN_CHANGE_EVENT } from '../lib/pins';
 import {
@@ -48,10 +53,19 @@ interface BeforeInstallPromptEvent extends Event {
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const location = useLocation();
+  const [frontendMode, setFrontendMode] = useState<FrontendMode>(() => getSavedFrontendMode());
+
+  useEffect(() => {
+    const sync = () => setFrontendMode(getSavedFrontendMode());
+    window.addEventListener(FRONTEND_MODE_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(FRONTEND_MODE_CHANGE_EVENT, sync);
+  }, []);
+
   const isWideRoute =
     location.pathname.startsWith('/files') ||
     location.pathname.startsWith('/chat') ||
-    location.pathname.startsWith('/binder');
+    location.pathname.startsWith('/binder') ||
+    (location.pathname === '/' && (frontendMode === 'chat' || frontendMode === 'binder'));
   const {
     isOffline,
     members,

@@ -2,12 +2,18 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  CalendarClock,
+  CalendarPlus,
   Camera,
+  Check,
+  CheckSquare,
+  Download,
   FileText,
   Globe,
   Loader2,
   Lock,
   Paperclip,
+  Pill,
   Pin,
   PinOff,
   Search,
@@ -19,13 +25,22 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { AskAiResultCard } from '../components/AskAiResultCard';
+import { LabTrendCard } from '../components/LabTrendCard';
 import { LazyReportImage } from '../components/LazyReportImage';
 import { ShareModal } from '../components/ShareModal';
 import { useToast } from '../components/ToastProvider';
+import { VaultSearchBar } from '../components/VaultSearchBar';
 import { LabFlagIcon, SheetModal } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
-import { getAiSettings, isAiExtractorConfigured } from '../lib/aiSettings';
+import { useVaultSearch } from '../hooks/useVaultSearch';
+import {
+  AI_SETTINGS_CHANGE_EVENT,
+  getAiSettings,
+  isAiExtractorConfigured,
+} from '../lib/aiSettings';
+import { downloadFollowUpIcs } from '../lib/calendar';
 import { DOC_TYPE_SHORT, FOOD_NOTE_LABEL, MEDICINE_FORM_LABEL } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { formatDateDivider, getDocTitle } from '../lib/hubData';
@@ -33,6 +48,7 @@ import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { pinDocumentOffline, unpinDocumentOffline } from '../lib/offlineCache';
 import { getHomePins, PIN_CHANGE_EVENT, togglePinnedDoc } from '../lib/pins';
 import { formatDocDate } from '../lib/search';
+import { downloadFilesToDevice } from '../lib/share';
 import { inferDocVisibility } from '../lib/spaces';
 import { askVaultAi, type VaultCitation } from '../lib/vaultQa';
 import type { DocType, SearchDocumentRow } from '../lib/types';
@@ -52,13 +68,15 @@ const PAGE_SIZE = 25;
 export function ChatHubPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const {
     members,
     medicines,
     recentDocs,
     pinnedDocIds,
     isOffline,
+    docsVersion,
+    pendingRequestCount,
     refreshPinnedIds,
   } = useVaultCache();
 
@@ -67,6 +85,20 @@ export function ChatHubPage() {
   const [activeThread, setActiveThread] = useState<ThreadId | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [chatFilterType, setChatFilterType] = useState<DocType | null>(null);
+  const [showThreadSearch, setShowThreadSearch] = useState(false);
+
+  // Multi-select & bulk share/download
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDownloading, setBulkDownloading] = useState(false);
+
+  // AI settings reactivity
+  const [aiReady, setAiReady] = useState<boolean>(() => isAiExtractorConfigured(getAiSettings()));
+  useEffect(() => {
+    const sync = () => setAiReady(isAiExtractorConfigured(getAiSettings()));
+    window.addEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+  }, []);
 
   // Contact Info Sheet (just like tapping a contact name in WhatsApp!)
   const [infoOpen, setInfoOpen] = useState(false);
@@ -115,6 +147,54 @@ export function ChatHubPage() {
         : null,
     [activeThread, members],
   );
+
+  // Base pool for unified search inside the active chat thread
+  const threadBaseDocs = useMemo(() => {
+    if (activeThread === 'hospital') {
+      return activeDocs.filter((d) => hospitalPinIds.has(d.id));
+    }
+    return activeDocs;
+  }, [activeThread, activeDocs, hospitalPinIds]);
+
+  const search = useVaultSearch({
+    baseDocs: threadBaseDocs,
+    members,
+    medicines,
+    isOffline,
+    docsVersion,
+    scopedMemberId: activeMember?.id ?? null,
+  });
+
+  const nextVisitDoc = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const pool = activeMember
+      ? activeDocs.filter((d) => d.member_id === activeMember.id)
+      : activeDocs;
+    return (
+      pool
+        .filter(
+          (d) =>
+            Boolean(d.follow_up_date) &&
+            d.follow_up_date! >= today &&
+            d.follow_up_date! <= in30Days,
+        )
+        .sort((a, b) => (a.follow_up_date ?? '').localeCompare(b.follow_up_date ?? ''))[0] ?? null
+    );
+  }, [activeDocs, activeMember]);
+
+  const handleAddCalendar = (doc: SearchDocumentRow) => {
+    if (!doc.follow_up_date) return;
+    downloadFollowUpIcs({
+      title: `Follow-up: ${doc.member_name}${doc.doctor_name ? ` — ${doc.doctor_name}` : ''}`,
+      date: doc.follow_up_date,
+      location: doc.clinic_name || doc.location || undefined,
+      description:
+        doc.note || doc.ai_summary || `VaultMed follow-up reminder for ${doc.member_name}.`,
+      uid: `vaultmed-followup-${doc.id}@vaultmed.app`,
+    });
+    toast({ message: 'Calendar reminder downloaded.', tone: 'success' });
+  };
 
   // Build chat list rows
   const chatList = useMemo(() => {
@@ -176,17 +256,46 @@ export function ChatHubPage() {
   // Thread documents (chronological oldest → newest like WhatsApp, capped at PAGE_SIZE)
   const allThreadDocs = useMemo(() => {
     if (!activeThread) return [];
-    let list = activeDocs;
+    let list = search.hasFilters ? search.results : activeDocs;
     if (activeThread === 'hospital') {
-      list = activeDocs.filter((d) => hospitalPinIds.has(d.id));
+      list = list.filter((d) => hospitalPinIds.has(d.id));
     } else if (activeThread !== 'all') {
-      list = activeDocs.filter((d) => d.member_id === activeThread);
+      list = list.filter((d) => d.member_id === activeThread);
     }
     if (chatFilterType) {
       list = list.filter((d) => d.doc_type === chatFilterType);
     }
     return list; // newest first
-  }, [activeThread, activeDocs, hospitalPinIds, chatFilterType]);
+  }, [activeThread, activeDocs, hospitalPinIds, chatFilterType, search.hasFilters, search.results]);
+
+  const selectedDocs = useMemo(
+    () => allThreadDocs.filter((d) => selectedIds.includes(d.id)),
+    [allThreadDocs, selectedIds],
+  );
+
+  const toggleSelect = (docId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId],
+    );
+  };
+
+  const handleBulkDownload = async () => {
+    if (selectedDocs.length === 0) return;
+    setBulkDownloading(true);
+    try {
+      const res = await downloadFilesToDevice(selectedDocs, memberNameById);
+      toast({
+        message: res.zipped
+          ? `Downloaded ${res.count} files as ZIP.`
+          : `Downloaded ${res.count} ${res.count === 1 ? 'file' : 'files'}.`,
+        tone: 'success',
+      });
+    } catch (err) {
+      toast({ message: toFriendlyErrorMessage(err, 'Could not download files.'), tone: 'error' });
+    } finally {
+      setBulkDownloading(false);
+    }
+  };
 
   const displayedThreadDocs = useMemo(
     () => allThreadDocs.slice(0, visibleLimit).reverse(), // display oldest-at-top like WhatsApp
@@ -224,6 +333,10 @@ export function ChatHubPage() {
     setVisibleLimit(PAGE_SIZE);
     setChatFilterType(null);
     setInfoOpen(false);
+    setSelectMode(false);
+    setSelectedIds([]);
+    search.resetFilters();
+    search.clearAi();
   };
 
   const handleTogglePin = async (doc: SearchDocumentRow) => {
@@ -270,7 +383,6 @@ export function ChatHubPage() {
 
     try {
       // Try grounded AI when online & configured; otherwise give fast local match reply
-      const aiReady = isAiExtractorConfigured(getAiSettings());
       if (!isOffline && aiReady) {
         const res = await askVaultAi(q, {
           members: activeMember ? [activeMember] : members,
@@ -342,7 +454,21 @@ export function ChatHubPage() {
         : activeMember?.full_name ?? 'Select a chat';
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
+      {isAdmin && pendingRequestCount > 0 && (
+        <Link
+          to="/settings?section=family"
+          className="flex items-center justify-between gap-2.5 rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 text-xs sm:text-sm text-teal-900 hover:bg-teal-100 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2 font-semibold min-w-0">
+            <Users className="w-4 h-4 shrink-0 text-teal-700" aria-hidden="true" />
+            <span className="truncate">
+              {pendingRequestCount} family {pendingRequestCount === 1 ? 'member' : 'members'} waiting for access
+            </span>
+          </span>
+          <span className="shrink-0 font-semibold text-teal-700 whitespace-nowrap">Review →</span>
+        </Link>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr] rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] overflow-hidden min-h-[calc(100vh-11rem)] lg:min-h-[calc(100vh-5rem)]">
         {/* LEFT: Family Chat List (WhatsApp Home) */}
         <aside
@@ -495,16 +621,98 @@ export function ChatHubPage() {
                   </button>
                 </div>
 
-                {activeMember && (
-                  <Link
-                    to={`/members/${activeMember.id}/visit`}
-                    className="min-h-10 px-3 rounded-xl bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowThreadSearch((s) => !s)}
+                    aria-label="Search, filter & ask AI"
+                    title="Search, filter & ask AI"
+                    className={`min-w-10 min-h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                      showThreadSearch || search.hasFilters
+                        ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)]'
+                        : 'border-[var(--vm-border)] bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle-hover)]'
+                    }`}
                   >
-                    <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Show Doctor</span>
-                  </Link>
-                )}
+                    <Search className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  {allThreadDocs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectMode((s) => !s);
+                        setSelectedIds([]);
+                      }}
+                      aria-label={selectMode ? 'Cancel selection' : 'Select reports'}
+                      title={selectMode ? 'Cancel selection' : 'Select reports'}
+                      className={`min-w-10 min-h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                        selectMode
+                          ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)]'
+                          : 'border-[var(--vm-border)] bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle-hover)]'
+                      }`}
+                    >
+                      <CheckSquare className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                  {activeMember && (
+                    <Link
+                      to={`/members/${activeMember.id}/visit`}
+                      className="min-h-10 px-3 rounded-xl bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                    >
+                      <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Show Doctor</span>
+                    </Link>
+                  )}
+                </div>
               </div>
+
+              {/* Search, Filter & Ask AI Drawer inside active Chat */}
+              {(showThreadSearch || search.hasFilters || search.aiAnswer || search.aiError || search.askingAi) && (
+                <div className="px-3 sm:px-4 py-2.5 border-b border-[var(--vm-border)] bg-[var(--vm-surface)] space-y-2.5 shrink-0">
+                  <VaultSearchBar
+                    members={members}
+                    filters={search.filters}
+                    showAdvanced={search.showAdvanced}
+                    activeFilterCount={search.activeFilterCount}
+                    placeholder={`Search or ask AI in ${threadTitle}…`}
+                    aiReady={search.aiReady}
+                    isOffline={isOffline}
+                    askingAi={search.askingAi}
+                    usedOffline={search.usedOffline}
+                    loading={search.loading}
+                    error={search.error}
+                    onChange={(patch) => search.setFilters((prev) => ({ ...prev, ...patch }))}
+                    onReset={search.resetFilters}
+                    onToggleAdvanced={() => search.setShowAdvanced((s) => !s)}
+                    onAskAi={() => void search.handleAskAi()}
+                    compact
+                  />
+                  <AskAiResultCard
+                    asking={search.askingAi}
+                    answer={search.aiAnswer}
+                    error={search.aiError}
+                    onClose={search.clearAi}
+                  />
+                </div>
+              )}
+
+              {/* Upcoming Visit Strip */}
+              {!search.hasFilters && nextVisitDoc && nextVisitDoc.follow_up_date && (
+                <div className="px-3 sm:px-4 py-2 border-b border-[var(--vm-amber-border)] bg-[var(--vm-amber-bg)] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                  <span className="font-semibold text-[var(--vm-amber-fg)] inline-flex items-center gap-1.5 min-w-0 truncate">
+                    <CalendarClock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      Follow-up: {nextVisitDoc.member_name} · {formatDocDate(nextVisitDoc.follow_up_date)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleAddCalendar(nextVisitDoc)}
+                    className="min-h-8 px-2.5 rounded-lg border border-[var(--vm-amber-border)] bg-[var(--vm-surface)] text-xs font-semibold text-[var(--vm-text)] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5 text-[var(--vm-amber-fg)]" /> Calendar
+                  </button>
+                </div>
+              )}
 
               {/* Active Media Type Chip if filtered via Contact Info */}
               {chatFilterType && (
@@ -524,6 +732,25 @@ export function ChatHubPage() {
 
               {/* Message Thread Scroll Area */}
               <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+                {search.hasFilters && search.matchedMeds.length > 0 && (
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                    {search.matchedMeds.slice(0, 8).map((med) => (
+                      <Link
+                        key={med.id}
+                        to="/medicines"
+                        className="shrink-0 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] px-3 py-2 text-xs inline-flex items-center gap-1.5"
+                      >
+                        <Pill className="w-3.5 h-3.5 text-[var(--vm-accent-text)]" />
+                        <span className="font-semibold text-[var(--vm-text)]">{med.brand_name}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {search.hasFilters && search.trends.length > 0 && (
+                  <LabTrendCard trends={search.trends} />
+                )}
+
                 {hasOlder && (
                   <div className="text-center">
                     <button
@@ -556,14 +783,36 @@ export function ChatHubPage() {
                       const firstImage = doc.files?.find((f) => f.mime_type?.startsWith('image/'));
                       const isPinned = hospitalPinIds.has(doc.id);
                       const isOfflineSaved = pinnedDocIds.has(doc.id);
+                      const isChecked = selectedIds.includes(doc.id);
                       const vis = inferDocVisibility(doc);
                       const topLab = doc.lab_values?.[0];
 
                       return (
                         <article
                           key={doc.id}
-                          className="max-w-md rounded-2xl rounded-tl-md border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] overflow-hidden"
+                          onClick={selectMode ? () => toggleSelect(doc.id) : undefined}
+                          className={`max-w-md rounded-2xl rounded-tl-md border shadow-[var(--vm-card-shadow)] overflow-hidden ${
+                            selectMode ? 'cursor-pointer' : ''
+                          } ${
+                            isChecked
+                              ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)]'
+                              : 'border-[var(--vm-border)] bg-[var(--vm-surface)]'
+                          }`}
                         >
+                          {selectMode && (
+                            <div className="px-3.5 pt-2.5 flex items-center gap-2 text-xs font-semibold text-[var(--vm-accent-fg)]">
+                              <span
+                                className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                                  isChecked
+                                    ? 'bg-[var(--vm-accent)] border-[var(--vm-accent)] text-[var(--vm-on-accent)]'
+                                    : 'border-[var(--vm-border-strong)] bg-[var(--vm-surface)]'
+                                }`}
+                              >
+                                {isChecked && <Check className="w-3 h-3" />}
+                              </span>
+                              <span>{isChecked ? 'Selected' : 'Tap to select'}</span>
+                            </div>
+                          )}
                           {firstImage && (
                             <button
                               type="button"
@@ -712,7 +961,53 @@ export function ChatHubPage() {
                 <div ref={threadEndRef} />
               </div>
 
-              {/* Solid Opaque WhatsApp-Style Input Bar */}
+              {/* Solid Opaque Bulk Action Bar OR WhatsApp-Style Input Bar */}
+              {selectMode ? (
+                <div
+                  className="p-3 border-t border-[var(--vm-border)] flex flex-wrap items-center justify-between gap-2 shrink-0"
+                  style={{ backgroundColor: 'var(--vm-surface)' }}
+                >
+                  <span className="text-xs font-semibold text-[var(--vm-text)] tabular-nums">
+                    {selectedIds.length} selected
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={selectedDocs.length === 0}
+                      onClick={() => {
+                        setShareDocs(selectedDocs);
+                        setShareOpen(true);
+                      }}
+                      className="min-h-10 px-3 rounded-xl bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Share
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedDocs.length === 0 || bulkDownloading}
+                      onClick={() => void handleBulkDownload()}
+                      className="min-h-10 px-3 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] text-[var(--vm-text)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {bulkDownloading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      Download
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectMode(false);
+                        setSelectedIds([]);
+                      }}
+                      className="min-h-10 px-2.5 text-xs font-semibold text-[var(--vm-text-muted)] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <form
                 onSubmit={(e) => void handleSendQuestion(e)}
                 className="p-2.5 sm:p-3 border-t border-[var(--vm-border)] flex items-center gap-2 shrink-0"
@@ -760,6 +1055,7 @@ export function ChatHubPage() {
                   </>
                 )}
               </form>
+              )}
             </>
           ) : (
             <div className="flex-1 flex items-center justify-center p-8 text-center text-sm text-[var(--vm-text-muted)]">

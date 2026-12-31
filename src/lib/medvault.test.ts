@@ -37,6 +37,7 @@ import { GEMINI_FREE_DAILY_LIMIT, getAiUsageSnapshot } from './aiUsage';
 import { buildBackupFilePath, buildBackupManifest } from './backup';
 import { buildFollowUpIcs } from './calendar';
 import { buildGoogleFontCssUrl, sanitizeFontFamily } from './fonts';
+import { sanitizeFrontendMode } from './frontendMode';
 import { toFriendlyErrorMessage } from './friendlyErrors';
 import { formatDateDivider, getDocTitle, groupDocsIntoVisits } from './hubData';
 import { computeScaledDimensions } from './imageCompress';
@@ -926,5 +927,13 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
     ).toBe('HbA1c');
     expect(formatDateDivider('2026-12-19')).toBe('19 DEC 2026');
     expect(formatDateDivider(null)).toBe('UNDATED');
+  });
+
+  it('sanitizes saved frontend mode safely', () => {
+    expect(sanitizeFrontendMode('default')).toBe('default');
+    expect(sanitizeFrontendMode('chat')).toBe('chat');
+    expect(sanitizeFrontendMode('binder')).toBe('binder');
+    expect(sanitizeFrontendMode('unknown')).toBe('default');
+    expect(sanitizeFrontendMode(null)).toBe('default');
   });
 });

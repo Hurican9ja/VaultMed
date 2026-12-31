@@ -15,6 +15,7 @@ import {
   FileJson,
   HardDrive,
   HelpCircle,
+  Home,
   LayoutGrid,
   Loader2,
   LogOut,
@@ -68,6 +69,12 @@ import {
 } from '../lib/pushNotifications';
 import { formatBytes } from '../lib/search';
 import { getSavedFont } from '../lib/fonts';
+import {
+  FRONTEND_MODE_CHANGE_EVENT,
+  getSavedFrontendMode,
+  setFrontendMode,
+  type FrontendMode,
+} from '../lib/frontendMode';
 import { isMissingSpacesError, setAccountCanCreateSpace, updateMyDisplayName } from '../lib/spaces';
 import { supabase } from '../lib/supabase';
 import { getSavedTextSize, getSavedThemePreset, THEME_CHANGE_EVENT } from '../lib/theme';
@@ -145,6 +152,19 @@ export function SettingsPage() {
   const [textSizeLabel, setTextSizeLabel] = useState<string>(() =>
     getSavedTextSize() === 'large' ? 'Large text' : 'Normal text',
   );
+  const [frontendMode, setFrontendModeState] = useState<FrontendMode>(() => getSavedFrontendMode());
+
+  useEffect(() => {
+    const syncFrontend = () => setFrontendModeState(getSavedFrontendMode());
+    window.addEventListener(FRONTEND_MODE_CHANGE_EVENT, syncFrontend);
+    return () => window.removeEventListener(FRONTEND_MODE_CHANGE_EVENT, syncFrontend);
+  }, []);
+
+  const chooseFrontendMode = (mode: FrontendMode, label: string) => {
+    setFrontendMode(mode);
+    setFrontendModeState(mode);
+    toast({ message: `Home switched to ${label} on this device.`, tone: 'success' });
+  };
 
   useEffect(() => {
     const syncAppearance = () => {
@@ -564,10 +584,15 @@ export function SettingsPage() {
     {
       id: 'frontend',
       title: 'Frontend',
-      subtitle: 'Family Chat · Medical Binders',
+      subtitle:
+        frontendMode === 'chat'
+          ? 'Active: Chat'
+          : frontendMode === 'binder'
+            ? 'Active: Binder'
+            : 'Active: Default',
       icon: LayoutGrid,
       iconTone: 'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
-      keywords: 'frontend layout view mode chat whatsapp binder timeline preview switch ui interface',
+      keywords: 'frontend layout view mode default chat whatsapp binder timeline preview switch ui interface',
     },
     {
       id: 'family',
@@ -643,116 +668,163 @@ export function SettingsPage() {
     }
 
     if (section === 'frontend') {
+      const options: Array<{
+        id: FrontendMode;
+        number: string;
+        title: string;
+        bestFor: string;
+        description: string;
+        points: string[];
+        previewTo: string;
+        icon: typeof Home;
+        iconTone: string;
+      }> = [
+        {
+          id: 'default',
+          number: '1',
+          title: 'Default',
+          bestFor: 'Balanced everyday overview on phone & PC',
+          description:
+            'The calm 3-zone Home screen with search, family cards, upcoming visits, hospital pins, and recent reports with category pills.',
+          points: [
+            'Full search, filters, Ask AI, lab trends & matching meds',
+            'Upcoming follow-up banner with Add to Calendar',
+            'Bulk Select to share or download multiple reports',
+          ],
+          previewTo: '/',
+          icon: Home,
+          iconTone:
+            'bg-[var(--vm-accent-soft)] border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)]',
+        },
+        {
+          id: 'chat',
+          number: '2',
+          title: 'Chat',
+          bestFor: 'Older family members & quick phone checks',
+          description:
+            'Works just like WhatsApp. Each family member has their own chat thread with date-grouped report bubbles and an inline question bar.',
+          points: [
+            'Hospital Pins, All Family & member chats with Contact Info',
+            'Full search, filters, Ask AI, lab trends & matching meds',
+            'Bulk Select to share or download directly from a thread',
+          ],
+          previewTo: '/chat',
+          icon: MessageCircle,
+          iconTone:
+            'bg-[var(--vm-emerald-bg)] border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)]',
+        },
+        {
+          id: 'binder',
+          number: '3',
+          title: 'Binder',
+          bestFor: 'Doctor visits, lab tracking & computer screens',
+          description:
+            'Organized like a hospital folder with tabbed dividers. Reports from the same doctor visit are automatically grouped on one timeline.',
+          points: [
+            'Full search, filters, Ask AI, lab trends & matching meds',
+            'Flat tabs: Visits · Labs · Rx · Scans · Bills · Meds · Show Doctor',
+            'Side-by-side live PDF/photo preview pane + bulk Select',
+          ],
+          previewTo: '/binder',
+          icon: BookOpen,
+          iconTone:
+            'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
+        },
+      ];
+
       return (
         <div className="space-y-4">
           <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-4 sm:p-5 space-y-1">
-            <h2 className="text-base font-semibold text-[var(--vm-text)]">Choose a Frontend to Try</h2>
+            <h2 className="text-base font-semibold text-[var(--vm-text)]">Choose Your Frontend</h2>
             <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
-              Both options show the exact same family records, medicines, and privacy rules — just
-              arranged in two completely different, clean ways. Try both on your phone and computer
-              to see which feels easiest.
+              All 3 frontends include the exact same features — search, filters, Ask AI, lab trends,
+              upcoming visits, Hospital Pins, and bulk share/download — saved per device so each
+              family member can pick what feels easiest.
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4">
-            {/* Option 1: Family Chat */}
-            <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-5 flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="w-11 h-11 rounded-xl bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] flex items-center justify-center shrink-0">
-                  <MessageCircle className="w-5 h-5" aria-hidden="true" />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {options.map((opt) => {
+              const Icon = opt.icon;
+              const isActive = frontendMode === opt.id;
+              return (
+                <div
+                  key={opt.id}
+                  className={`rounded-2xl bg-[var(--vm-surface)] border p-5 flex flex-col gap-4 transition-colors ${
+                    isActive
+                      ? 'border-[var(--vm-accent)] ring-1 ring-[var(--vm-accent)]/30'
+                      : 'border-[var(--vm-border)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div
+                      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${opt.iconTone}`}
+                    >
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    {isActive ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] text-xs font-semibold inline-flex items-center gap-1">
+                        <Check className="w-3 h-3" aria-hidden="true" /> Active
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-subtle)] border border-[var(--vm-border)] text-[var(--vm-text-muted)] text-xs font-semibold">
+                        {opt.number}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-bold text-[var(--vm-text)]">
+                      {opt.number}. {opt.title}
+                    </h3>
+                    <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
+                      {opt.bestFor}
+                    </p>
+                    <p className="text-xs text-[var(--vm-text-muted)] leading-relaxed">
+                      {opt.description}
+                    </p>
+                  </div>
+
+                  <ul className="space-y-1.5 text-xs text-[var(--vm-text-secondary)] flex-1">
+                    {opt.points.map((pt) => (
+                      <li key={pt} className="flex items-start gap-2">
+                        <Check
+                          className="w-3.5 h-3.5 text-[var(--vm-accent-text)] shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isActive}
+                      onClick={() => chooseFrontendMode(opt.id, opt.title)}
+                      className={`flex-1 min-h-11 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[var(--vm-subtle)] text-[var(--vm-text-muted)] cursor-default'
+                          : 'bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)]'
+                      }`}
+                    >
+                      {isActive ? 'Using as Home' : `Use ${opt.title}`}
+                    </button>
+                    <Link
+                      to={opt.previewTo}
+                      className="min-h-11 px-3 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text)] inline-flex items-center justify-center whitespace-nowrap"
+                    >
+                      Open
+                    </Link>
+                  </div>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
-                  Option 1
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <h3 className="text-base font-bold text-[var(--vm-text)]">Family Chat</h3>
-                <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
-                  Best for older family members &amp; quick phone checks
-                </p>
-                <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
-                  Works just like WhatsApp. Each family member has their own chat thread with
-                  date-grouped photo and PDF report bubbles you can scroll through naturally.
-                </p>
-              </div>
-
-              <ul className="space-y-1.5 text-xs text-[var(--vm-text-secondary)] flex-1">
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Pinned Hospital &amp; All Family chats right at the top</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Type a question inside any chat to get quick answers from reports</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Tap a person&apos;s name for their Contact Info, active meds &amp; Show Doctor</span>
-                </li>
-              </ul>
-
-              <Link
-                to="/chat"
-                className="w-full min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Open Family Chat</span>
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </div>
-
-            {/* Option 2: Medical Binders */}
-            <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-5 flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="w-11 h-11 rounded-xl bg-[var(--vm-sky-bg)] border border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)] flex items-center justify-center shrink-0">
-                  <BookOpen className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
-                  Option 2
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <h3 className="text-base font-bold text-[var(--vm-text)]">Medical Binders</h3>
-                <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
-                  Best for doctor visits, lab tracking &amp; PC screens
-                </p>
-                <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
-                  Organized like a physical hospital folder with tabbed dividers. Reports from the
-                  same doctor visit are automatically grouped together on one clean timeline.
-                </p>
-              </div>
-
-              <ul className="space-y-1.5 text-xs text-[var(--vm-text-secondary)] flex-1">
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Flat binder tabs: Visits · Labs · Rx · Scans · Bills · Meds · Show Doctor</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Built-in lab trend charts to spot changes over time</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[var(--vm-sky-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Side-by-side PDF &amp; photo preview pane on computers (sheet on phones)</span>
-                </li>
-              </ul>
-
-              <Link
-                to="/binder"
-                className="w-full min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Open Medical Binders</span>
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </div>
+              );
+            })}
           </div>
 
-          <div className="rounded-2xl bg-[var(--vm-subtle)] border border-[var(--vm-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--vm-text-muted)]">
-            <span>Neither option changes or deletes your data. Your current Home stays untouched.</span>
-            <Link to="/" className="font-semibold text-[var(--vm-accent-text)] hover:underline whitespace-nowrap">
-              Back to current Home
-            </Link>
+          <div className="rounded-2xl bg-[var(--vm-subtle)] border border-[var(--vm-border)] px-4 py-3 text-xs text-[var(--vm-text-muted)]">
+            Switching frontends only changes how this device displays VaultMed — your records,
+            permissions, and other family members&apos; phones are unaffected.
           </div>
         </div>
       );
