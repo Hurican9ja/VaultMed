@@ -462,28 +462,28 @@ export function ChatHubPage() {
         : activeMember?.full_name ?? 'Select a chat';
 
   return (
-    <div className="space-y-3">
-      {isAdmin && pendingRequestCount > 0 && (
-        <Link
-          to="/settings?section=family"
-          className="flex items-center justify-between gap-2.5 rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 text-xs sm:text-sm text-teal-900 hover:bg-teal-100 transition-colors"
-        >
-          <span className="inline-flex items-center gap-2 font-semibold min-w-0">
-            <Users className="w-4 h-4 shrink-0 text-teal-700" aria-hidden="true" />
-            <span className="truncate">
-              {pendingRequestCount} family {pendingRequestCount === 1 ? 'member' : 'members'} waiting for access
-            </span>
-          </span>
-          <span className="shrink-0 font-semibold text-teal-700 whitespace-nowrap">Review →</span>
-        </Link>
-      )}
-      <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr] rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] overflow-hidden min-h-[calc(100vh-11rem)] lg:min-h-[calc(100vh-5rem)]">
+    <div className="w-full h-[calc(100dvh-3.75rem)] md:h-[100dvh] bg-[var(--vm-surface)] overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-[316px_1fr] h-full overflow-hidden">
         {/* LEFT: Family Chat List (WhatsApp Home) */}
         <aside
-          className={`flex flex-col border-r border-[var(--vm-border)] bg-[var(--vm-surface)] ${
+          className={`flex flex-col border-r border-[var(--vm-border)] bg-[var(--vm-surface)] h-full min-h-0 ${
             activeThread ? 'hidden lg:flex' : 'flex'
           }`}
         >
+          {isAdmin && pendingRequestCount > 0 && (
+            <Link
+              to="/settings?section=family"
+              className="m-3 mb-0 flex items-center justify-between gap-2 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-xs text-teal-900 hover:bg-teal-100 transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold min-w-0">
+                <Users className="w-3.5 h-3.5 shrink-0 text-teal-700" aria-hidden="true" />
+                <span className="truncate">
+                  {pendingRequestCount} waiting for access
+                </span>
+              </span>
+              <span className="shrink-0 font-semibold text-teal-700 whitespace-nowrap">Review →</span>
+            </Link>
+          )}
           <div className="p-4 border-b border-[var(--vm-border)] space-y-3 bg-[var(--vm-surface)]">
             <div className="flex items-center justify-between gap-2">
               <h1 className="text-xl font-bold text-[var(--vm-text)]">Family Chats</h1>
@@ -584,7 +584,7 @@ export function ChatHubPage() {
 
         {/* RIGHT: Active WhatsApp-Style Thread */}
         <section
-          className={`flex flex-col bg-[var(--vm-canvas)] min-h-[calc(100vh-12rem)] lg:min-h-0 lg:max-h-[calc(100vh-5rem)] ${
+          className={`flex flex-col bg-[var(--vm-canvas)] h-full min-h-0 overflow-hidden ${
             activeThread ? 'flex' : 'hidden lg:flex'
           }`}
         >
@@ -755,8 +755,9 @@ export function ChatHubPage() {
                 </div>
               )}
 
-              {/* Message Thread Scroll Area */}
-              <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+              {/* Message Thread Scroll Area (centered balanced reading column on wide monitors) */}
+              <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4">
+                <div className="max-w-3xl mx-auto w-full space-y-4">
                 {search.hasFilters && search.matchedMeds.length > 0 && (
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     {search.matchedMeds.slice(0, 8).map((med) => (
@@ -816,12 +817,12 @@ export function ChatHubPage() {
                         <article
                           key={doc.id}
                           onClick={selectMode ? () => toggleSelect(doc.id) : undefined}
-                          className={`max-w-md rounded-2xl rounded-tl-md border shadow-[var(--vm-card-shadow)] overflow-hidden ${
+                          className={`w-full rounded-2xl rounded-tl-md border shadow-[var(--vm-card-shadow)] overflow-hidden transition-colors ${
                             selectMode ? 'cursor-pointer' : ''
                           } ${
                             isChecked
                               ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)]'
-                              : 'border-[var(--vm-border)] bg-[var(--vm-surface)]'
+                              : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-border-strong)]'
                           }`}
                         >
                           {selectMode && (
@@ -838,17 +839,18 @@ export function ChatHubPage() {
                               <span>{isChecked ? 'Selected' : 'Tap to select'}</span>
                             </div>
                           )}
+                          <div className={firstImage ? 'flex flex-col sm:flex-row sm:items-stretch' : ''}>
                           {firstImage && (
                             <button
                               type="button"
                               onClick={() => navigate(`/documents/${doc.id}`)}
-                              className="block w-full aspect-[16/10] bg-[var(--vm-subtle)] overflow-hidden cursor-pointer"
+                              className="block w-full h-40 sm:w-36 sm:h-auto sm:min-h-[124px] shrink-0 bg-[var(--vm-subtle)] sm:border-r border-b sm:border-b-0 border-[var(--vm-border)] overflow-hidden cursor-pointer"
                               aria-label={`Open ${getDocTitle(doc)}`}
                             >
                               <LazyReportImage
                                 path={firstImage.path}
                                 alt={getDocTitle(doc)}
-                                className="w-full h-full"
+                                className="w-full h-full object-cover"
                                 fallback={
                                   <div className="w-full h-full flex items-center justify-center text-[var(--vm-text-muted)]">
                                     <FileText className="w-7 h-7 opacity-40" aria-hidden="true" />
@@ -858,7 +860,7 @@ export function ChatHubPage() {
                             </button>
                           )}
 
-                          <div className="p-3.5 space-y-2">
+                          <div className="p-3.5 space-y-2 flex-1 min-w-0 flex flex-col justify-between">
                             <Link to={`/documents/${doc.id}`} className="block space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="px-2 py-0.5 rounded-lg bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
@@ -946,6 +948,7 @@ export function ChatHubPage() {
                               </span>
                             </div>
                           </div>
+                          </div>
                         </article>
                       );
                     })}
@@ -966,7 +969,7 @@ export function ChatHubPage() {
                         {rep.question}
                       </div>
                     </div>
-                    <div className="max-w-md rounded-2xl rounded-tl-md border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-3.5 space-y-2">
+                    <div className="max-w-2xl rounded-2xl rounded-tl-md border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-3.5 space-y-2">
                       <div className="text-xs font-semibold text-[var(--vm-accent-fg)] inline-flex items-center gap-1">
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                         VaultMed Answer
@@ -990,6 +993,7 @@ export function ChatHubPage() {
                 ))}
 
                 <div ref={threadEndRef} />
+                </div>
               </div>
 
               {/* Solid Opaque Bulk Action Bar OR WhatsApp-Style Input Bar */}
@@ -1041,9 +1045,10 @@ export function ChatHubPage() {
               ) : (
               <form
                 onSubmit={(e) => void handleSendQuestion(e)}
-                className="p-2.5 sm:p-3 border-t border-[var(--vm-border)] flex items-center gap-2 shrink-0"
+                className="px-3 sm:px-6 py-3 border-t border-[var(--vm-border)] shrink-0"
                 style={{ backgroundColor: 'var(--vm-surface)' }}
               >
+                <div className="max-w-3xl mx-auto w-full flex items-center gap-2">
                 <input
                   type="text"
                   value={inputText}
@@ -1087,6 +1092,7 @@ export function ChatHubPage() {
                     </Link>
                   </>
                 )}
+                </div>
               </form>
               )}
             </>

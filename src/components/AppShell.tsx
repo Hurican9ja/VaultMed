@@ -65,11 +65,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(FRONTEND_MODE_CHANGE_EVENT, sync);
   }, []);
 
+  const isFullBleedChat =
+    location.pathname.startsWith('/chat') ||
+    (location.pathname === '/' && frontendMode === 'chat');
   const isWideRoute =
     location.pathname.startsWith('/files') ||
-    location.pathname.startsWith('/chat') ||
     location.pathname.startsWith('/binder') ||
-    (location.pathname === '/' && (frontendMode === 'chat' || frontendMode === 'binder'));
+    (location.pathname === '/' && frontendMode === 'binder');
   const {
     isOffline,
     members,
@@ -266,7 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          {members.length > 0 && (
+          {!isFullBleedChat && members.length > 0 && (
             <div className="pt-2 border-t border-slate-100 space-y-2">
               {pinnedSidebarMembers.length > 0 && (
                 <div className="space-y-1">
@@ -679,13 +681,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         <ProfileNamePrompt />
 
         <div
-          className={`${
-            isWideRoute
-              ? 'max-w-[1440px]'
-              : location.pathname === '/'
-                ? 'max-w-5xl'
-                : 'max-w-4xl'
-          } mx-auto px-4 sm:px-6 pt-4 pb-28 md:py-6`}
+          className={
+            isFullBleedChat
+              ? 'w-full pb-20 md:pb-0'
+              : `${
+                  isWideRoute
+                    ? 'max-w-[1440px]'
+                    : location.pathname === '/'
+                      ? 'max-w-5xl'
+                      : 'max-w-4xl'
+                } mx-auto px-4 sm:px-6 pt-4 pb-28 md:py-6`
+          }
         >
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
