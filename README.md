@@ -7,7 +7,6 @@
 **Your family's medical records, prescriptions, and lab trends — organized, private, and ready offline for $0/month.**
 
 <p>
-  <a href="https://vault-med.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-vault--med.vercel.app-1791A4?style=flat-square&logo=vercel&logoColor=white" alt="Live Demo" /></a>
   <img src="https://img.shields.io/badge/Android-v1.3.2-0C6170?style=flat-square&logo=android&logoColor=white" alt="Android v1.3.2" />
   <img src="https://img.shields.io/badge/Cost-$0%2Fmonth-15803d?style=flat-square" alt="$0/month" />
   <img src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb" alt="React 19" />

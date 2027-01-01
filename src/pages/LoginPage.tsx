@@ -202,7 +202,7 @@ export function LoginPage() {
                       autoComplete="name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Kaliprasan Satpathy"
+                      placeholder="e.g. Asha Rao"
                       className="w-full h-12 pl-10 pr-3 rounded-[12px] border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] text-sm text-[var(--vm-text)] focus:outline-none focus:ring-2 focus:ring-[var(--vm-accent)]/30"
                     />
                   </div>
