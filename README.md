@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://vault-med.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-vault--med.vercel.app-1791A4?style=flat-square&logo=vercel&logoColor=white" alt="Live Demo" /></a>
-  <a href="https://github.com/Hurican9ja/VaultMed-Releases/releases/latest"><img src="https://img.shields.io/badge/Android-v1.3.2-0C6170?style=flat-square&logo=android&logoColor=white" alt="Android v1.3.2" /></a>
+  <img src="https://img.shields.io/badge/Android-v1.3.2-0C6170?style=flat-square&logo=android&logoColor=white" alt="Android v1.3.2" />
   <img src="https://img.shields.io/badge/Cost-$0%2Fmonth-15803d?style=flat-square" alt="$0/month" />
   <img src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb" alt="React 19" />
   <img src="https://img.shields.io/badge/Supabase-Postgres_%2B_RLS-3ecf8e?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
@@ -244,8 +244,7 @@ Import your fork into **Vercel** (recommended, free Hobby tier) or **Netlify**:
 
 Want a native app with **4 theme-synced home-screen widgets**, **biometric App Lock**, a **5-slot floating pill nav bar**, and **optional GitHub Releases self-updates**?
 
-- **Source & Build Guide:** [`Hurican9ja/VaultMed-Android`](https://github.com/Hurican9ja/VaultMed-Android)
-- **Signed APK Releases:** [`Hurican9ja/VaultMed-Releases`](https://github.com/Hurican9ja/VaultMed-Releases)
+- **Source & Build Guide:** [`Hurican9ja/VaultMed-Android`](https://github.com/Hurican9ja/VaultMed-Android) — build & sign your own APK pointing to your own Supabase project.
 
 ---
 
