@@ -198,7 +198,7 @@ export function ProfilesDirectoryPage() {
                   <Link
                     key={profile.email}
                     to={`/profiles/${targetId}`}
-                    className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-teal-300 hover:shadow-xs transition-all block"
+                    className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-teal-300 vm-lift block"
                   >
                     {cardInner}
                   </Link>
@@ -208,7 +208,7 @@ export function ProfilesDirectoryPage() {
                     className="bg-white rounded-2xl border border-dashed border-slate-200 p-4 opacity-75"
                   >
                     {cardInner}
-                    <p className="text-[11px] text-slate-500 mt-2">
+                    <p className="text-[12px] text-slate-500 mt-2">
                       Hasn&apos;t signed in yet — profile activates on first login.
                     </p>
                   </div>

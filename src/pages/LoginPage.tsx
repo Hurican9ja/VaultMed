@@ -4,7 +4,7 @@ import { Loader2, Mail, Moon, Sun, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { FADE_SLIDE_UP } from '../lib/motion';
-import { applyThemeWithCircularWipe } from '../lib/perfTier';
+import { applyThemeWithCircularWipe, HAPTIC } from '../lib/perfTier';
 import { getSavedTheme, setTheme, type ThemeMode } from '../lib/theme';
 import { hasSeenOrientation, OrientationFlow } from '../components/OrientationFlow';
 import { BlurredIconSwap, CheckmarkDraw, ErrorShake } from '../components/ui/MicroInteractions';
@@ -26,6 +26,7 @@ export function LoginPage() {
 
   const toggleTheme = () => {
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    HAPTIC.tick();
     applyThemeWithCircularWipe(themeBtnRef.current, () => {
       setTheme(next);
       setThemeState(next);
@@ -35,6 +36,7 @@ export function LoginPage() {
   const fail = (msg: string) => {
     setError(msg);
     setErrorTick((t) => t + 1);
+    HAPTIC.reject();
   };
 
   const handleGoogle = async () => {

@@ -35,15 +35,30 @@ export function isFullPerf(): boolean {
   return getPerfTier() === 'full';
 }
 
-export function triggerHaptic(ms = 10): void {
+export function triggerHaptic(pattern: number | number[] = 10): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(ms);
+      navigator.vibrate(pattern);
     }
   } catch {
     // ignore unsupported vibration API
   }
 }
+
+/**
+ * Unified 4-pulse haptic vocabulary (matching Android VaultHaptics).
+ * Safe no-op on desktop / unsupported browsers.
+ */
+export const HAPTIC = {
+  /** Subtle detent for segmented mode switches, filter chips, theme toggle. */
+  tick: () => triggerHaptic(6),
+  /** Deliberate start cue for hold-to-delete or pull-to-refresh threshold. */
+  detent: () => triggerHaptic(10),
+  /** Confirmation for save, copy, upload queued, mark taken. */
+  success: () => triggerHaptic(14),
+  /** Warning double-pulse paired with ErrorShake on invalid OTP/form. */
+  reject: () => triggerHaptic([12, 40, 12]),
+} as const;
 
 /**
  * #11 Circular wipe reveal from the theme toggle button using native View Transitions.

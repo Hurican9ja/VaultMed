@@ -394,7 +394,7 @@ export function AppearanceSection() {
                   type="button"
                   onClick={() => handleSelectTheme(preset)}
                   aria-pressed={isSelected}
-                  className={`text-left rounded-2xl p-2 border transition-all cursor-pointer ${
+                  className={`text-left rounded-2xl p-2 border transition-[background-color,border-color,transform] duration-[140ms] cursor-pointer ${
                     isSelected
                       ? 'border-teal-700 ring-2 ring-teal-500/25 bg-teal-50'
                       : 'border-slate-200 bg-white hover:border-teal-300'
@@ -566,7 +566,7 @@ export function AppearanceSection() {
                 type="button"
                 onClick={() => handleApplyFont(font.family)}
                 aria-pressed={isSelected}
-                className={`text-left rounded-2xl p-3.5 border transition-all cursor-pointer space-y-1 ${
+                className={`text-left rounded-2xl p-3.5 border transition-[background-color,border-color,transform] duration-[140ms] cursor-pointer space-y-1 ${
                   isSelected
                     ? 'border-teal-700 ring-2 ring-teal-500/20 bg-teal-50'
                     : 'border-slate-200 bg-white hover:border-teal-300'

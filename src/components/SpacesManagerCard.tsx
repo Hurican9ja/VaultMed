@@ -235,7 +235,7 @@ export function SpacesManagerCard() {
                 onClick={() => {
                   if (!locked) setDraftMode(id);
                 }}
-                className={`w-full text-left rounded-2xl border p-3.5 sm:p-4 flex items-start gap-3 transition-all ${
+                className={`w-full text-left rounded-2xl border p-3.5 sm:p-4 flex items-start gap-3 transition-[background-color,border-color,transform] duration-[140ms] ${
                   locked
                     ? 'border-slate-200 bg-slate-50/70 opacity-65 cursor-not-allowed'
                     : selected

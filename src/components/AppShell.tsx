@@ -36,7 +36,7 @@ import {
 } from '../lib/frontendMode';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { PAGE_TRANSITION, SPRING_TAB } from '../lib/motion';
-import { applyThemeWithCircularWipe } from '../lib/perfTier';
+import { applyThemeWithCircularWipe, HAPTIC } from '../lib/perfTier';
 import { getHomePins, PIN_CHANGE_EVENT } from '../lib/pins';
 import { BlurredIconSwap } from './ui/MicroInteractions';
 import {
@@ -148,6 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const toggleTheme = (e?: React.MouseEvent<HTMLButtonElement>) => {
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    HAPTIC.tick();
     applyThemeWithCircularWipe(e?.currentTarget ?? null, () => {
       setTheme(next);
       setThemeState(next);
@@ -156,6 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const toggleTextSize = () => {
     const next: TextSizeMode = textSize === 'large' ? 'standard' : 'large';
+    HAPTIC.tick();
     setTextSize(next);
     setTextSizeState(next);
   };

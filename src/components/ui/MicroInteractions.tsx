@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE_OUT, SPRING_SNAPPY } from '../../lib/motion';
-import { isFullPerf, triggerHaptic } from '../../lib/perfTier';
+import { HAPTIC, isFullPerf } from '../../lib/perfTier';
 
 /** #12 Rolling numeric counter (tabular-nums, instant on low-end / reduced motion). */
 export function RollingNumber({
@@ -109,7 +109,7 @@ export function HoldToConfirmButton({
   const begin = () => {
     if (disabled) return;
     setHolding(true);
-    triggerHaptic(8);
+    HAPTIC.detent();
     startRef.current = performance.now();
     const tick = (now: number) => {
       const p = Math.min(1, (now - startRef.current) / holdMs);
@@ -118,7 +118,7 @@ export function HoldToConfirmButton({
     };
     rafRef.current = requestAnimationFrame(tick);
     timerRef.current = window.setTimeout(() => {
-      triggerHaptic(22);
+      HAPTIC.success();
       stop();
       onConfirm();
     }, holdMs);
@@ -136,12 +136,12 @@ export function HoldToConfirmButton({
         if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) begin();
       }}
       onKeyUp={stop}
-      className={`relative overflow-hidden select-none rounded-[12px] h-12 px-4 font-semibold text-sm border border-[var(--vm-rose-border)] bg-[var(--vm-rose-bg)] text-[var(--vm-rose-fg)] transition-transform active:scale-[0.97] disabled:opacity-50 ${className}`}
+      className={`relative overflow-hidden select-none rounded-[12px] h-12 px-4 font-semibold text-sm border border-[var(--vm-rose-border)] bg-[var(--vm-rose-bg)] text-[var(--vm-rose-fg)] vm-press disabled:opacity-50 ${className}`}
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-0 bg-[var(--vm-rose-fg)]/20 pointer-events-none"
-        style={{ width: `${progress * 100}%` }}
+        className="absolute inset-0 origin-left bg-[var(--vm-rose-fg)]/20 pointer-events-none"
+        style={{ transform: `scaleX(${progress})` }}
       />
       <span className="relative z-10">{holding ? holdingLabel : label}</span>
     </button>
@@ -250,9 +250,9 @@ export function AvatarFanStack({
       {shown.map((person, idx) => (
         <motion.div
           key={person.id}
-          animate={{ marginLeft: idx === 0 ? 0 : expanded ? 6 : -10 }}
+          animate={{ x: expanded ? idx * 14 : 0 }}
           transition={SPRING_SNAPPY}
-          className="w-7 h-7 rounded-full border-2 border-[var(--vm-surface)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-text)] flex items-center justify-center text-[12px] font-bold overflow-hidden shrink-0"
+          className={`${idx === 0 ? '' : '-ml-2.5'} w-7 h-7 rounded-full border-2 border-[var(--vm-surface)] bg-[var(--vm-accent-soft)] text-[var(--vm-accent-text)] flex items-center justify-center text-[12px] font-bold overflow-hidden shrink-0`}
         >
           {person.avatarUrl ? (
             <img src={person.avatarUrl} alt={person.name} className="w-full h-full object-cover" loading="lazy" />
@@ -263,9 +263,9 @@ export function AvatarFanStack({
       ))}
       {overflow > 0 && (
         <motion.div
-          animate={{ marginLeft: expanded ? 6 : -10 }}
+          animate={{ x: expanded ? shown.length * 14 : 0 }}
           transition={SPRING_SNAPPY}
-          className="w-7 h-7 rounded-full border-2 border-[var(--vm-surface)] bg-[var(--vm-subtle)] text-[var(--vm-text-muted)] flex items-center justify-center text-[12px] font-semibold tabular-nums shrink-0"
+          className="-ml-2.5 w-7 h-7 rounded-full border-2 border-[var(--vm-surface)] bg-[var(--vm-subtle)] text-[var(--vm-text-muted)] flex items-center justify-center text-[12px] font-semibold tabular-nums shrink-0"
         >
           +{overflow}
         </motion.div>
@@ -274,7 +274,7 @@ export function AvatarFanStack({
   );
 }
 
-/** #25 Instant desktop-only hover tooltip (zero delay, hidden on touch devices). */
+/** #25 Instant desktop-only hover tooltip (gated via @media (hover: hover) and (pointer: fine)). */
 export function InstantTooltip({
   label,
   children,
@@ -283,11 +283,11 @@ export function InstantTooltip({
   children: React.ReactNode;
 }) {
   return (
-    <span className="relative inline-flex group">
+    <span className="vm-tooltip-anchor relative inline-flex">
       {children}
       <span
         role="tooltip"
-        className="pointer-events-none hidden md:group-hover:flex absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[12px] bg-[var(--vm-text)] text-[var(--vm-canvas)] text-[12px] font-medium px-2.5 py-1 z-50"
+        className="vm-tooltip-tip pointer-events-none hidden absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[12px] bg-[var(--vm-text)] text-[var(--vm-canvas)] text-[12px] font-medium px-2.5 py-1 z-50"
       >
         {label}
       </span>
