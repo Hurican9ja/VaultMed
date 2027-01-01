@@ -126,17 +126,7 @@ export function LoginPage() {
       >
         <div className="text-center space-y-2">
           <div className="w-16 h-16 mx-auto flex items-center justify-center">
-            <svg width="64" height="64" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect width="32" height="32" rx="8.3" fill="#158A9C" />
-              <path
-                d="M8.5 8.5C7.12 8.5 6 9.62 6 11V21.5C6 23.16 7.34 24.5 9 24.5H23C24.66 24.5 26 23.16 26 21.5V13.5C26 11.84 24.66 10.5 23 10.5H15.5C14.88 10.5 14.31 10.2 13.96 9.7L13.54 9.1C13.19 8.72 12.69 8.5 12.16 8.5H8.5Z"
-                fill="#FFFFFF"
-              />
-              <path
-                d="M16 21.7C15.72 21.7 15.46 21.59 15.27 21.4C12.75 19 11.1 17.3 11.1 15.35C11.1 13.86 12.24 12.7 13.68 12.7C14.58 12.7 15.42 13.14 16 13.86C16.58 13.14 17.42 12.7 18.32 12.7C19.76 12.7 20.9 13.86 20.9 15.35C20.9 17.3 19.25 19 16.73 21.4C16.54 21.59 16.28 21.7 16 21.7Z"
-                fill="#F06B60"
-              />
-            </svg>
+            <img src="/mark.svg" alt="VaultMed" width="64" height="64" className="w-16 h-16 rounded-2xl shadow-xs" />
           </div>
           <h1 className="text-[26px] font-bold text-[var(--vm-text)] tracking-tight">VaultMed</h1>
           <p className="text-sm text-[var(--vm-text-muted)]">
