@@ -630,8 +630,9 @@ export function ChatHubPage() {
                       <div className="text-sm font-bold text-[var(--vm-text)] truncate">
                         {threadTitle}
                       </div>
-                      <div className="text-xs text-[var(--vm-text-muted)] truncate">
-                        Tap for meds, labs &amp; doctor summary
+                      <div className="text-xs text-[var(--vm-text-muted)] truncate tabular-nums">
+                        {allThreadDocs.length} {allThreadDocs.length === 1 ? 'report' : 'reports'} ·{' '}
+                        {memberMeds.length} active {memberMeds.length === 1 ? 'med' : 'meds'} · tap for summary
                       </div>
                     </div>
                   </button>
@@ -736,6 +737,36 @@ export function ChatHubPage() {
                   >
                     <CalendarPlus className="w-3.5 h-3.5 text-[var(--vm-amber-fg)]" /> Calendar
                   </button>
+                </div>
+              )}
+
+              {/* 1-Tap Category Filter Strip (parity with Default Home & WhatsApp PC filter pills) */}
+              {allThreadDocs.length > 0 && !search.hasFilters && (
+                <div className="px-3 sm:px-4 py-2 border-b border-[var(--vm-border)] bg-[var(--vm-surface)]/95 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                  {([null, 'lab', 'prescription', 'discharge', 'scan', 'bill', 'other'] as Array<DocType | null>).map(
+                    (typeKey) => {
+                      const active = chatFilterType === typeKey;
+                      const label = typeKey ? DOC_TYPE_SHORT[typeKey] : 'All';
+                      const count = typeKey
+                        ? allThreadDocs.filter((d) => d.doc_type === typeKey).length
+                        : allThreadDocs.length;
+                      if (typeKey && count === 0) return null;
+                      return (
+                        <button
+                          key={typeKey ?? 'all'}
+                          type="button"
+                          onClick={() => setChatFilterType(active && typeKey !== null ? null : typeKey)}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors tabular-nums ${
+                            active
+                              ? 'bg-[var(--vm-accent-soft)] border-[var(--vm-accent)] text-[var(--vm-accent-fg)]'
+                              : 'bg-[var(--vm-subtle)] border-[var(--vm-border)] text-[var(--vm-text-secondary)] hover:text-[var(--vm-text)]'
+                          }`}
+                        >
+                          {label} {count}
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
               )}
 
@@ -1016,9 +1047,26 @@ export function ChatHubPage() {
                   className="p-3 border-t border-[var(--vm-border)] flex flex-wrap items-center justify-between gap-2 shrink-0"
                   style={{ backgroundColor: 'var(--vm-surface)' }}
                 >
-                  <span className="text-xs font-semibold text-[var(--vm-text)] tabular-nums">
-                    {selectedIds.length} selected
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[var(--vm-text)] tabular-nums">
+                      {selectedIds.length} selected
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedIds(
+                          selectedIds.length === displayedThreadDocs.length
+                            ? []
+                            : displayedThreadDocs.map((d) => d.id),
+                        )
+                      }
+                      className="min-h-8 px-2.5 rounded-lg border border-[var(--vm-border)] bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-accent-fg)] cursor-pointer"
+                    >
+                      {selectedIds.length === displayedThreadDocs.length && displayedThreadDocs.length > 0
+                        ? 'Clear'
+                        : 'Select all'}
+                    </button>
+                  </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
