@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -8,13 +8,13 @@ import {
   Download,
   FolderKanban,
   HelpCircle,
-  Home,
+  LayoutGrid,
   MessageCircle,
   Moon,
   Pill,
   Pin,
   Plus,
-  Settings,
+  SlidersHorizontal,
   Sun,
   Trash2,
   UserCircle2,
@@ -36,7 +36,9 @@ import {
 } from '../lib/frontendMode';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { PAGE_TRANSITION, SPRING_TAB } from '../lib/motion';
+import { applyThemeWithCircularWipe } from '../lib/perfTier';
 import { getHomePins, PIN_CHANGE_EVENT } from '../lib/pins';
+import { BlurredIconSwap } from './ui/MicroInteractions';
 import {
   getSavedTextSize,
   getSavedTheme,
@@ -82,7 +84,31 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [installDismissed, setInstallDismissed] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const [homePins, setHomePins] = useState(() => getHomePins(user?.id));
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const lastScrollYRef = useRef(0);
+  const expandTimerRef = useRef<number | null>(null);
   const showContextualInstall = Boolean(installEvent && !installDismissed && recentDocs.length > 0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      const dy = y - lastScrollYRef.current;
+      lastScrollYRef.current = y;
+      if (dy > 6 && y > 48) {
+        setNavCollapsed(true);
+        if (expandTimerRef.current) window.clearTimeout(expandTimerRef.current);
+        expandTimerRef.current = window.setTimeout(() => setNavCollapsed(false), 560);
+      } else if (dy < -6 || y < 24) {
+        if (expandTimerRef.current) window.clearTimeout(expandTimerRef.current);
+        setNavCollapsed(false);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (expandTimerRef.current) window.clearTimeout(expandTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const syncPins = () => setHomePins(getHomePins(user?.id));
@@ -120,10 +146,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         ? user.user_metadata.picture
         : null;
 
-  const toggleTheme = () => {
+  const toggleTheme = (e?: React.MouseEvent<HTMLButtonElement>) => {
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    setThemeState(next);
+    applyThemeWithCircularWipe(e?.currentTarget ?? null, () => {
+      setTheme(next);
+      setThemeState(next);
+    });
   };
 
   const toggleTextSize = () => {
@@ -145,7 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const otherSidebarMembers = members.filter((m) => !homePins.memberIds.includes(m.id));
 
   const desktopNavItems = [
-    { to: '/', label: 'Home', icon: Home, end: true, badge: 0, pill: '' },
+    { to: '/', label: 'Home', icon: LayoutGrid, end: true, badge: 0, pill: '' },
     { to: '/stats', label: 'Stats', icon: BarChart3, end: false, badge: 0, pill: '' },
     { to: '/medicines', label: 'Medicines', icon: Pill, end: false, badge: 0, pill: '' },
     { to: '/members', label: 'Family', icon: Users, end: false, badge: 0, pill: '' },
@@ -358,11 +386,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
               aria-label={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
             >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
+              <BlurredIconSwap iconKey={theme}>
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Moon className="w-4 h-4" />
+                )}
+              </BlurredIconSwap>
             </button>
             <NavLink
               to="/settings"
@@ -374,10 +404,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }`
               }
             >
-              <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Settings</span>
               {pendingRequestCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[10px] font-bold tabular-nums leading-none">
+                <span className="px-1.5 py-0.5 rounded-full bg-teal-700 text-white text-[12px] font-bold tabular-nums leading-none">
                   {pendingRequestCount}
                 </span>
               )}
@@ -453,11 +483,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
               aria-label={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
             >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
+              <BlurredIconSwap iconKey={theme}>
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Moon className="w-4 h-4" />
+                )}
+              </BlurredIconSwap>
             </button>
             <button
               type="button"
@@ -670,7 +702,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               : location.pathname === '/'
                 ? 'max-w-5xl'
                 : 'max-w-4xl'
-          } mx-auto px-4 sm:px-6 py-4 sm:py-6`}
+          } mx-auto px-4 sm:px-6 pt-4 pb-28 md:py-6`}
         >
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -686,129 +718,76 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      {/* Mobile Bottom Nav with Elevated Center Add Report Button (Solid opaque surface) */}
+      {/* Unified Android-Base Floating Collapsible Pill Bottom Nav + Detached Tonal + */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--vm-border)] z-30 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.08)] print:hidden"
-        style={{ backgroundColor: 'var(--vm-surface)' }}
+        className={`md:hidden fixed bottom-4 inset-x-0 z-30 pb-safe print:hidden flex items-center justify-center gap-2.5 transition-[padding] duration-200 ${
+          navCollapsed ? 'px-8' : 'px-4'
+        }`}
       >
-        <div className="grid grid-cols-5 items-end gap-1 px-1.5 pt-1.5">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700' : 'text-slate-500'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <motion.span
-                    layoutId="mobile-nav-pill"
-                    transition={SPRING_TAB}
-                    className="absolute inset-0 rounded-xl bg-teal-50/70"
-                    aria-hidden="true"
-                  />
-                )}
-                <Home className="relative z-10 w-5 h-5" aria-hidden="true" />
-                <span className="relative z-10">Home</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/medicines"
-            className={({ isActive }) =>
-              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700' : 'text-slate-500'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <motion.span
-                    layoutId="mobile-nav-pill"
-                    transition={SPRING_TAB}
-                    className="absolute inset-0 rounded-xl bg-teal-50/70"
-                    aria-hidden="true"
-                  />
-                )}
-                <Pill className="relative z-10 w-5 h-5" aria-hidden="true" />
-                <span className="relative z-10">Meds</span>
-              </>
-            )}
-          </NavLink>
-
-          <div className="flex flex-col items-center justify-end pb-0.5">
-            <motion.div whileTap={{ scale: 0.9 }} transition={SPRING_TAB}>
-              <NavLink
-                to="/upload"
-                aria-label="Add Report"
-                className="w-13 h-13 -mt-5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white shadow-md flex items-center justify-center transition-colors border-2 border-[var(--vm-surface)]"
-              >
-                <Plus className="w-6 h-6" strokeWidth={2.5} aria-hidden="true" />
-              </NavLink>
-            </motion.div>
-            <span className="text-[10px] font-medium text-slate-600 mt-0.5">Add</span>
-          </div>
-
-          <NavLink
-            to="/members"
-            className={({ isActive }) =>
-              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700' : 'text-slate-500'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <motion.span
-                    layoutId="mobile-nav-pill"
-                    transition={SPRING_TAB}
-                    className="absolute inset-0 rounded-xl bg-teal-50/70"
-                    aria-hidden="true"
-                  />
-                )}
-                <Users className="relative z-10 w-5 h-5" aria-hidden="true" />
-                <span className="relative z-10">Family</span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              `relative min-h-12 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium transition-colors ${
-                isActive ? 'text-teal-700' : 'text-slate-500'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <motion.span
-                    layoutId="mobile-nav-pill"
-                    transition={SPRING_TAB}
-                    className="absolute inset-0 rounded-xl bg-teal-50/70"
-                    aria-hidden="true"
-                  />
-                )}
-                <Settings className="relative z-10 w-5 h-5" aria-hidden="true" />
-                <span className="relative z-10">Settings</span>
-                {pendingRequestCount > 0 && (
-                  <span
-                    className="z-20 w-2.5 h-2.5 rounded-full bg-teal-700 ring-2 ring-[var(--vm-surface)] absolute top-1.5 right-3"
-                    aria-label={`${pendingRequestCount} pending access request`}
-                  />
-                )}
-              </>
-            )}
-          </NavLink>
+        <div
+          className={`flex-1 max-w-md flex items-center p-1.5 rounded-full border border-[var(--vm-border)] transition-[height] duration-200 ${
+            navCollapsed ? 'h-14' : 'h-16'
+          }`}
+          style={{
+            backgroundColor: 'var(--vm-surface)',
+            boxShadow: 'var(--vm-float-shadow)',
+          }}
+        >
+          {[
+            { to: '/', label: 'Home', icon: LayoutGrid, end: true, badge: 0 },
+            { to: '/stats', label: 'Stats', icon: BarChart3, end: false, badge: 0 },
+            { to: '/members', label: 'Family', icon: Users, end: false, badge: 0 },
+            { to: '/settings', label: 'Settings', icon: SlidersHorizontal, end: false, badge: pendingRequestCount },
+          ].map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `relative flex-1 h-full flex flex-col items-center justify-center gap-0.5 rounded-full text-[12px] font-medium transition-colors active:scale-[0.96] ${
+                  isActive ? 'text-[var(--vm-accent-text)] font-bold' : 'text-[var(--vm-text-muted)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-nav-pill"
+                      transition={SPRING_TAB}
+                      className="absolute inset-0 rounded-full bg-[var(--vm-accent-soft)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <item.icon className={`relative z-10 ${navCollapsed ? 'w-[22px] h-[22px]' : 'w-5 h-5'}`} aria-hidden="true" />
+                  {!navCollapsed && (
+                    <span className="relative z-10 leading-none">{item.label}</span>
+                  )}
+                  {item.badge > 0 && (
+                    <span
+                      className="z-20 w-2 h-2 rounded-full bg-[var(--vm-accent)] ring-2 ring-[var(--vm-surface)] absolute top-1.5 right-3"
+                      aria-label={`${item.badge} pending request`}
+                    />
+                  )}
+                </>
+              )}
+            </NavLink>
+          ))}
         </div>
+
+        <motion.div whileTap={{ scale: 0.94 }} transition={SPRING_TAB}>
+          <NavLink
+            to="/upload"
+            aria-label="Add Report"
+            className={`rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-text)] flex items-center justify-center shrink-0 transition-[width,height] duration-200 ${
+              navCollapsed ? 'w-12 h-12' : 'w-[54px] h-[54px]'
+            }`}
+            style={{ boxShadow: 'var(--vm-card-shadow)' }}
+          >
+            <Plus className={navCollapsed ? 'w-[22px] h-[22px]' : 'w-6 h-6'} strokeWidth={2.4} aria-hidden="true" />
+          </NavLink>
+        </motion.div>
       </nav>
     </div>
   );

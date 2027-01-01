@@ -46,6 +46,9 @@ export interface Member {
   notes: string | null;
   created_by: string | null;
   space_id?: string | null;
+  linked_user_id?: string | null;
+  link_requested_by?: string | null;
+  link_requested_at?: string | null;
   created_at: string;
   updated_at: string;
 }

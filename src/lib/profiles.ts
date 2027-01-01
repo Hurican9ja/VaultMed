@@ -186,3 +186,76 @@ export async function fetchProfileDocuments(targetUserId: string): Promise<Docum
   }
   return (data ?? []) as DocumentRecord[];
 }
+
+/* ---------- Phase 12: Account <-> Health Profile Linking & Duplicate Merge ---------- */
+
+export interface AccountDirectoryEntry extends AccountProfile {
+  linked_member_id: string | null;
+  linked_member_name: string | null;
+}
+
+export async function fetchAccountDirectory(): Promise<{
+  entries: AccountDirectoryEntry[];
+  linkSupported: boolean;
+}> {
+  const { data, error } = await supabase.rpc('list_account_directory');
+  if (error) {
+    const code = String((error as { code?: unknown }).code ?? '');
+    const msg = String((error as { message?: unknown }).message ?? '').toLowerCase();
+    if (code === '42883' || code === 'PGRST202' || msg.includes('list_account_directory')) {
+      const base = await fetchAccountProfiles();
+      return {
+        entries: base.profiles.map((p) => ({
+          ...p,
+          linked_member_id: null,
+          linked_member_name: null,
+        })),
+        linkSupported: false,
+      };
+    }
+    throw error;
+  }
+  return { entries: (data ?? []) as AccountDirectoryEntry[], linkSupported: true };
+}
+
+export async function adminLinkAccountToMember(
+  email: string,
+  memberId: string | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('admin_link_account_to_member', {
+    p_email: email.trim().toLowerCase(),
+    p_member_id: memberId,
+  });
+  if (error) throw error;
+}
+
+export async function requestMemberLink(memberId: string): Promise<void> {
+  const { error } = await supabase.rpc('request_member_link', {
+    p_member_id: memberId,
+  });
+  if (error) throw error;
+}
+
+export async function approveMemberLink(
+  memberId: string,
+  approve: boolean,
+): Promise<void> {
+  const { error } = await supabase.rpc('approve_member_link', {
+    p_member_id: memberId,
+    p_approve: approve,
+  });
+  if (error) throw error;
+}
+
+export async function mergeDuplicateMembers(
+  sourceId: string,
+  targetId: string,
+): Promise<{ docs_moved: number; meds_moved: number }> {
+  const { data, error } = await supabase.rpc('merge_duplicate_members', {
+    p_source_id: sourceId,
+    p_target_id: targetId,
+  });
+  if (error) throw error;
+  const res = (data ?? {}) as { docs_moved?: number; meds_moved?: number };
+  return { docs_moved: res.docs_moved ?? 0, meds_moved: res.meds_moved ?? 0 };
+}

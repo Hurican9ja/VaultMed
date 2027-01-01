@@ -442,6 +442,34 @@ button:not(:disabled):active {
   scrollbar-width: none;
 }
 
+/* Low-end friendly content rendering & smooth rubber-band containment */
+.vm-lazy-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 120px;
+}
+
+.vm-scroll-contain {
+  overscroll-behavior: contain;
+}
+
+/* #11 Circular wipe reveal from the theme toggle button */
+html.theme-wiping::view-transition-old(root),
+html.theme-wiping::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-wiping::view-transition-new(root) {
+  animation: vm-circle-wipe 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes vm-circle-wipe {
+  from {
+    clip-path: circle(0px at var(--theme-wipe-x, 92%) var(--theme-wipe-y, 4%));
+  }
+  to {
+    clip-path: circle(var(--theme-wipe-r, 150vmax) at var(--theme-wipe-x, 92%) var(--theme-wipe-y, 4%));
+  }
+}
+
 /* Respect user motion preferences */
 @media (prefers-reduced-motion: reduce) {
   *,
