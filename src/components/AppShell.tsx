@@ -720,11 +720,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      {/* Unified Android-Base Floating Collapsible Pill Bottom Nav + Detached Tonal + */}
+      {/* Unified Android-Base 5-Slot Single Floating Pill Nav (Home · Stats · Add · Family · Settings) */}
       <nav
         aria-label="Mobile navigation"
-        className={`md:hidden fixed bottom-4 inset-x-0 z-30 pb-safe print:hidden flex items-center justify-center gap-2.5 transition-[padding] duration-200 ${
-          navCollapsed ? 'px-8' : 'px-4'
+        className={`md:hidden fixed bottom-4 inset-x-0 z-30 pb-safe print:hidden flex items-center justify-center transition-[padding] duration-200 ${
+          navCollapsed ? 'px-7' : 'px-4'
         }`}
       >
         <div
@@ -739,6 +739,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {[
             { to: '/', label: 'Home', icon: LayoutGrid, end: true, badge: 0 },
             { to: '/stats', label: 'Stats', icon: BarChart3, end: false, badge: 0 },
+            { to: '/upload', label: 'Add', icon: Plus, end: false, badge: 0 },
             { to: '/members', label: 'Family', icon: Users, end: false, badge: 0 },
             { to: '/settings', label: 'Settings', icon: SlidersHorizontal, end: false, badge: pendingRequestCount },
           ].map((item) => (
@@ -746,8 +747,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={() => HAPTIC.tick()}
               className={({ isActive }) =>
-                `relative flex-1 h-full flex flex-col items-center justify-center gap-0.5 rounded-full text-[12px] font-medium transition-colors active:scale-[0.96] ${
+                `relative flex-1 h-full flex flex-col items-center justify-center gap-0.5 rounded-full text-[12px] font-medium transition-colors active:scale-[0.94] ${
                   isActive ? 'text-[var(--vm-accent-text)] font-bold' : 'text-[var(--vm-text-muted)]'
                 }`
               }
@@ -777,19 +779,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </div>
-
-        <motion.div whileTap={{ scale: 0.94 }} transition={SPRING_TAB}>
-          <NavLink
-            to="/upload"
-            aria-label="Add Report"
-            className={`rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-text)] flex items-center justify-center shrink-0 transition-[width,height] duration-200 ${
-              navCollapsed ? 'w-12 h-12' : 'w-[54px] h-[54px]'
-            }`}
-            style={{ boxShadow: 'var(--vm-card-shadow)' }}
-          >
-            <Plus className={navCollapsed ? 'w-[22px] h-[22px]' : 'w-6 h-6'} strokeWidth={2.4} aria-hidden="true" />
-          </NavLink>
-        </motion.div>
       </nav>
     </div>
   );
