@@ -52,6 +52,9 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the database schema and system desi
 
 ---
 
+## Native Android Companion App
+VaultMed also includes a native **Kotlin + Jetpack Compose** Android app sharing this exact Supabase backend, featuring the unified **5-slot floating pill nav bar**, **4 theme-synced home-screen widgets**, **biometric App Lock**, **3.6s fresh-install intro with synthesized jingle**, and optional **GitHub Releases self-updates**. See the companion Android repository (`VaultMed-Android`) to build and sign your own APK (`~4.7 MB`).
+
 ## Self-Hosting Guide ($0/month)
 
 ### 1. Fork the Repository
@@ -65,7 +68,7 @@ npm install
 
 ### 2. Configure Supabase
 1. Create a free project at [supabase.com](https://supabase.com) in a region near the users.
-2. Open **SQL Editor** and run all eleven migrations in strict order:
+2. Open **SQL Editor** and run all twelve migrations in strict order:
    1. `supabase/migrations/0001_phase1_init.sql`
    2. `supabase/migrations/0002_phase2_medicines.sql`
    3. `supabase/migrations/0003_phase3_enrichment.sql`
@@ -77,6 +80,7 @@ npm install
    9. `supabase/migrations/0009_fix_spaces_rls_and_rpc.sql`
    10. `supabase/migrations/0010_account_profiles.sql`
    11. `supabase/migrations/0011_three_mode_spaces.sql`
+   12. `supabase/migrations/0012_link_accounts_to_members.sql`
 3. Promote the initial administrator account (lowercase email):
    ```sql
    insert into public.allowed_emails (email, label, role)
