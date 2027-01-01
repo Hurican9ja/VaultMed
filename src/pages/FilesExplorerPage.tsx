@@ -1459,7 +1459,7 @@ export function FilesExplorerPage() {
                         }}
                         onDoubleClick={() => navigate(`/documents/${doc.id}`)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected || checked ? 'bg-teal-50/80' : 'hover:bg-slate-50'
+                          isSelected || checked ? 'bg-[var(--vm-accent-soft)]' : 'hover:bg-slate-50'
                         }`}
                       >
                         <td

@@ -745,7 +745,7 @@ export function SettingsPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="space-y-3">
             {options.map((opt) => {
               const Icon = opt.icon;
               const isActive = frontendMode === opt.id;
@@ -755,39 +755,63 @@ export function SettingsPage() {
                   className={`rounded-2xl bg-[var(--vm-surface)] border p-5 flex flex-col gap-4 transition-colors ${
                     isActive
                       ? 'border-[var(--vm-accent)] ring-1 ring-[var(--vm-accent)]/30'
-                      : 'border-[var(--vm-border)]'
+                      : 'border-[var(--vm-border)] hover:border-[var(--vm-border-strong)]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div
-                      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${opt.iconTone}`}
-                    >
-                      <Icon className="w-5 h-5" aria-hidden="true" />
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                      <div
+                        className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${opt.iconTone}`}
+                      >
+                        <Icon className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-bold text-[var(--vm-text)]">
+                            {opt.number}. {opt.title}
+                          </h3>
+                          {isActive ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                              <Check className="w-3 h-3" aria-hidden="true" /> Active
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--vm-subtle)] border border-[var(--vm-border)] text-[var(--vm-text-muted)] text-xs font-semibold whitespace-nowrap">
+                              Option {opt.number}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
+                          {opt.bestFor}
+                        </p>
+                        <p className="text-xs sm:text-[13px] text-[var(--vm-text-secondary)] leading-relaxed">
+                          {opt.description}
+                        </p>
+                      </div>
                     </div>
-                    {isActive ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-emerald-bg)] border border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)] text-xs font-semibold inline-flex items-center gap-1">
-                        <Check className="w-3 h-3" aria-hidden="true" /> Active
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-subtle)] border border-[var(--vm-border)] text-[var(--vm-text-muted)] text-xs font-semibold">
-                        {opt.number}
-                      </span>
-                    )}
+
+                    <div className="flex items-center gap-2 shrink-0 sm:pt-0.5">
+                      <button
+                        type="button"
+                        disabled={isActive}
+                        onClick={() => chooseFrontendMode(opt.id, opt.title)}
+                        className={`min-h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[var(--vm-subtle)] border border-[var(--vm-border)] text-[var(--vm-text-secondary)] cursor-default'
+                            : 'bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)]'
+                        }`}
+                      >
+                        {isActive ? 'Using as Home' : `Use ${opt.title}`}
+                      </button>
+                      <Link
+                        to={opt.previewTo}
+                        className="min-h-10 px-3.5 rounded-xl border border-[var(--vm-border-strong)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text)] inline-flex items-center justify-center whitespace-nowrap shrink-0"
+                      >
+                        Open
+                      </Link>
+                    </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <h3 className="text-base font-bold text-[var(--vm-text)]">
-                      {opt.number}. {opt.title}
-                    </h3>
-                    <p className="text-xs font-semibold text-[var(--vm-accent-text)]">
-                      {opt.bestFor}
-                    </p>
-                    <p className="text-xs text-[var(--vm-text-muted)] leading-relaxed">
-                      {opt.description}
-                    </p>
-                  </div>
-
-                  <ul className="space-y-1.5 text-xs text-[var(--vm-text-secondary)] flex-1">
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-3 gap-x-4 gap-y-1.5 pt-3 border-t border-[var(--vm-border)] text-xs text-[var(--vm-text-secondary)]">
                     {opt.points.map((pt) => (
                       <li key={pt} className="flex items-start gap-2">
                         <Check
@@ -798,27 +822,6 @@ export function SettingsPage() {
                       </li>
                     ))}
                   </ul>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isActive}
-                      onClick={() => chooseFrontendMode(opt.id, opt.title)}
-                      className={`flex-1 min-h-11 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[var(--vm-subtle)] text-[var(--vm-text-muted)] cursor-default'
-                          : 'bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)]'
-                      }`}
-                    >
-                      {isActive ? 'Using as Home' : `Use ${opt.title}`}
-                    </button>
-                    <Link
-                      to={opt.previewTo}
-                      className="min-h-11 px-3 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text)] inline-flex items-center justify-center whitespace-nowrap"
-                    >
-                      Open
-                    </Link>
-                  </div>
                 </div>
               );
             })}
@@ -1841,7 +1844,7 @@ export function SettingsPage() {
               type="search"
               value={settingsQuery}
               onChange={(e) => setSettingsQuery(e.target.value)}
-              placeholder="Search settings (e.g. PIN, font, space)…"
+              placeholder="Search settings…"
               aria-label="Search settings"
               className="w-full min-h-11 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs sm:text-sm"
             />
@@ -1871,7 +1874,7 @@ export function SettingsPage() {
                       <motion.span
                         layoutId="settings-desktop-pill"
                         transition={SPRING_TAB}
-                        className="hidden lg:block absolute inset-0 bg-teal-50/90 pointer-events-none"
+                        className="hidden lg:block absolute inset-0 bg-[var(--vm-accent-soft)] border-l-[3px] border-l-[var(--vm-accent)] pointer-events-none"
                         aria-hidden="true"
                       />
                     )}
@@ -1883,7 +1886,13 @@ export function SettingsPage() {
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-slate-900 truncate">
+                          <span
+                            className={`text-sm font-semibold truncate ${
+                              activeDesktop
+                                ? 'text-[var(--vm-accent-fg)]'
+                                : 'text-[var(--vm-text)]'
+                            }`}
+                          >
                             {item.title}
                           </span>
                           {item.badge !== undefined && item.badge > 0 && (
@@ -1892,10 +1901,23 @@ export function SettingsPage() {
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 truncate mt-0.5">{item.subtitle}</div>
+                        <div
+                          className={`text-xs truncate mt-0.5 ${
+                            activeDesktop
+                              ? 'text-[var(--vm-text-secondary)]'
+                              : 'text-[var(--vm-text-muted)]'
+                          }`}
+                        >
+                          {item.subtitle}
+                        </div>
                       </div>
                     </div>
-                    <ChevronRight className="relative z-10 w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                    <ChevronRight
+                      className={`relative z-10 w-4 h-4 shrink-0 ${
+                        activeDesktop ? 'text-[var(--vm-accent-text)]' : 'text-[var(--vm-text-muted)]'
+                      }`}
+                      aria-hidden="true"
+                    />
                   </button>
                 );
               })

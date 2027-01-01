@@ -369,7 +369,9 @@ html.dark .vm-toast {
 .hover\:bg-teal-800:hover { background-color: var(--vm-accent-hover); }
 
 .bg-teal-50,
-.bg-teal-50\/70 { background-color: var(--vm-accent-soft); }
+.bg-teal-50\/70,
+.bg-teal-50\/80,
+.bg-teal-50\/90 { background-color: var(--vm-accent-soft); }
 .hover\:bg-teal-100:hover { background-color: var(--vm-accent-soft-hover); }
 
 .border-teal-100,
