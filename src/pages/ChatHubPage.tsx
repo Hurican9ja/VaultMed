@@ -843,157 +843,174 @@ export function ChatHubPage() {
                       const isChecked = selectedIds.includes(doc.id);
                       const vis = inferDocVisibility(doc);
                       const topLab = doc.lab_values?.[0];
-                      const isRightSide = doc.doc_type === 'bill';
                       const cleanSummary = doc.ai_summary
                         ?.replace(/\s*No medical advice\.?/gi, '')
                         .trim();
+                      const visTitle =
+                        vis === 'private'
+                          ? 'Only Me'
+                          : vis === 'space'
+                            ? 'My Circle'
+                            : 'Everyone';
 
                       return (
-                        <div
-                          key={doc.id}
-                          className={`flex ${isRightSide ? 'justify-end' : 'justify-start'}`}
-                        >
-                        <article
-                          onClick={selectMode ? () => toggleSelect(doc.id) : undefined}
-                          className={`w-full ${
-                            isRightSide
-                              ? 'max-w-[390px] rounded-2xl rounded-tr-sm'
-                              : 'max-w-[460px] rounded-2xl rounded-tl-sm'
-                          } border shadow-xs overflow-hidden transition-colors ${
-                            selectMode ? 'cursor-pointer' : ''
-                          } ${
-                            isChecked
-                              ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)]'
-                              : isRightSide
-                                ? 'border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] hover:border-[var(--vm-accent)]'
+                        <div key={doc.id} className="flex justify-start">
+                          <article
+                            onClick={selectMode ? () => toggleSelect(doc.id) : undefined}
+                            className={`group w-full max-w-[368px] rounded-[18px] rounded-tl-[5px] border overflow-hidden transition-colors shadow-sm ${
+                              selectMode ? 'cursor-pointer' : ''
+                            } ${
+                              isChecked
+                                ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)]'
                                 : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-border-strong)]'
-                          }`}
-                        >
-                          {selectMode && (
-                            <div className="px-3 pt-2 flex items-center gap-2 text-xs font-semibold text-[var(--vm-accent-fg)]">
-                              <span
-                                className={`w-4 h-4 rounded border flex items-center justify-center ${
-                                  isChecked
-                                    ? 'bg-[var(--vm-accent)] border-[var(--vm-accent)] text-[var(--vm-on-accent)]'
-                                    : 'border-[var(--vm-border-strong)] bg-[var(--vm-surface)]'
-                                }`}
-                              >
-                                {isChecked && <Check className="w-3 h-3" />}
-                              </span>
-                              <span>{isChecked ? 'Selected' : 'Tap to select'}</span>
-                            </div>
-                          )}
-                          <div className={firstImage ? 'flex items-start gap-3 p-2.5' : 'p-3'}>
-                          {firstImage && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/documents/${doc.id}`)}
-                              className="block w-24 h-24 rounded-xl shrink-0 bg-[var(--vm-subtle)] border border-[var(--vm-border)] overflow-hidden cursor-pointer"
-                              aria-label={`Open ${getDocTitle(doc)}`}
-                            >
-                              <LazyReportImage
-                                path={firstImage.path}
-                                alt={getDocTitle(doc)}
-                                className="w-full h-full object-cover"
-                                fallback={
-                                  <div className="w-full h-full flex items-center justify-center text-[var(--vm-text-muted)]">
-                                    <FileText className="w-6 h-6 opacity-40" aria-hidden="true" />
-                                  </div>
-                                }
-                              />
-                            </button>
-                          )}
-
-                          <div className="flex-1 min-w-0 space-y-1.5">
-                            <Link to={`/documents/${doc.id}`} className="block space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-2 py-0.5 rounded-md bg-[var(--vm-surface)]/80 border border-[var(--vm-border)] text-[var(--vm-accent-fg)] text-[11px] font-semibold">
-                                  {DOC_TYPE_SHORT[doc.doc_type]}
-                                </span>
-                                {activeThread === 'all' && (
-                                  <span className="text-[11px] font-medium text-[var(--vm-text-secondary)]">
-                                    {doc.member_name}
-                                  </span>
-                                )}
-                                {isOfflineSaved && (
-                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--vm-emerald-fg)]">
-                                    <WifiOff className="w-3 h-3" aria-hidden="true" /> Offline
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[13.5px] font-bold text-[var(--vm-text)] leading-snug line-clamp-1">
-                                {getDocTitle(doc)}
-                              </div>
-                              {cleanSummary && (
-                                <p className="text-xs text-[var(--vm-text-secondary)] leading-relaxed line-clamp-2">
-                                  {cleanSummary}
-                                </p>
-                              )}
-                              {topLab && (
-                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--vm-subtle)] text-[11px] font-semibold tabular-nums text-[var(--vm-text)]">
-                                  <span>{topLab.test}:</span>
-                                  <span>
-                                    {topLab.value}
-                                    {topLab.unit ? ` ${topLab.unit}` : ''}
-                                  </span>
-                                  <LabFlagIcon flag={topLab.flag} />
-                                </div>
-                              )}
-                            </Link>
-
-                            {/* Bubble Footer (Actions + Privacy icon like WhatsApp checkmarks) */}
-                            <div className="flex items-center justify-between gap-2 pt-1">
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleTogglePin(doc)}
-                                  className={`min-h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                                    isPinned
-                                      ? 'bg-[var(--vm-emerald-bg)] text-[var(--vm-emerald-fg)]'
-                                      : 'hover:bg-[var(--vm-subtle)] text-[var(--vm-text-muted)]'
+                            }`}
+                          >
+                            {selectMode && (
+                              <div className="px-3 pt-2.5 flex items-center gap-2 text-xs font-semibold text-[var(--vm-accent-fg)]">
+                                <span
+                                  className={`w-4 h-4 rounded border flex items-center justify-center ${
+                                    isChecked
+                                      ? 'bg-[var(--vm-accent)] border-[var(--vm-accent)] text-[var(--vm-on-accent)]'
+                                      : 'border-[var(--vm-border-strong)] bg-[var(--vm-surface)]'
                                   }`}
                                 >
-                                  {isPinned ? (
-                                    <PinOff className="w-3 h-3" aria-hidden="true" />
-                                  ) : (
-                                    <Pin className="w-3 h-3" aria-hidden="true" />
-                                  )}
-                                  <span>{isPinned ? 'Pinned' : 'Pin'}</span>
-                                </button>
+                                  {isChecked && <Check className="w-3 h-3" />}
+                                </span>
+                                <span>{isChecked ? 'Selected' : 'Tap to select'}</span>
+                              </div>
+                            )}
+
+                            {/* WhatsApp-style full-bleed inner media preview OR compact doc strip */}
+                            {firstImage ? (
+                              <div className="relative p-1.5 pb-0">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setShareDocs([doc]);
-                                    setShareOpen(true);
-                                  }}
-                                  className="min-h-7 px-2 rounded-lg hover:bg-[var(--vm-subtle)] text-[11px] font-semibold text-[var(--vm-text-muted)] inline-flex items-center gap-1 cursor-pointer"
+                                  onClick={() => navigate(`/documents/${doc.id}`)}
+                                  className="block w-full h-44 rounded-[13px] bg-[var(--vm-subtle)] overflow-hidden cursor-pointer relative"
+                                  aria-label={`Open ${getDocTitle(doc)}`}
                                 >
-                                  <Share2 className="w-3 h-3" aria-hidden="true" />
-                                  <span>Share</span>
+                                  <LazyReportImage
+                                    path={firstImage.path}
+                                    alt={getDocTitle(doc)}
+                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                                    fallback={
+                                      <div className="w-full h-full flex items-center justify-center text-[var(--vm-text-muted)]">
+                                        <FileText className="w-7 h-7 opacity-40" aria-hidden="true" />
+                                      </div>
+                                    }
+                                  />
+                                  <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/50 to-transparent" />
                                 </button>
+                                <div className="pointer-events-none absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
+                                  <span className="px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-white text-[11px] font-semibold tracking-tight">
+                                    {DOC_TYPE_SHORT[doc.doc_type]}
+                                  </span>
+                                  <span
+                                    className="w-6 h-6 rounded-full bg-black/50 backdrop-blur-sm text-white flex items-center justify-center"
+                                    title={visTitle}
+                                  >
+                                    {vis === 'private' ? (
+                                      <Lock className="w-3 h-3" aria-hidden="true" />
+                                    ) : vis === 'space' ? (
+                                      <Users className="w-3 h-3" aria-hidden="true" />
+                                    ) : (
+                                      <Globe className="w-3 h-3" aria-hidden="true" />
+                                    )}
+                                  </span>
+                                </div>
                               </div>
-                              <span
-                                className="inline-flex items-center gap-1 text-[11px] text-[var(--vm-text-muted)]"
-                                title={
-                                  vis === 'private'
-                                    ? 'Only Me'
-                                    : vis === 'space'
-                                      ? 'My Circle'
-                                      : 'Everyone'
-                                }
-                              >
-                                {vis === 'private' ? (
-                                  <Lock className="w-3 h-3" aria-hidden="true" />
-                                ) : vis === 'space' ? (
-                                  <Users className="w-3 h-3" aria-hidden="true" />
-                                ) : (
-                                  <Globe className="w-3 h-3" aria-hidden="true" />
+                            ) : (
+                              <div className="mx-2.5 mt-2.5 px-3 py-2 rounded-xl bg-[var(--vm-subtle)] flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--vm-accent-fg)]">
+                                  <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                  {DOC_TYPE_SHORT[doc.doc_type]}
+                                </span>
+                                <span className="text-[var(--vm-text-muted)]" title={visTitle}>
+                                  {vis === 'private' ? (
+                                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                                  ) : vis === 'space' ? (
+                                    <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                                  ) : (
+                                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Calm Editorial Caption Body */}
+                            <div className="px-3 pt-2.5 pb-2 space-y-1.5">
+                              <Link to={`/documents/${doc.id}`} className="block space-y-1">
+                                {(activeThread === 'all' || isOfflineSaved) && (
+                                  <div className="flex items-center gap-2 text-[11px]">
+                                    {activeThread === 'all' && (
+                                      <span className="font-semibold text-[var(--vm-accent-text)]">
+                                        {doc.member_name}
+                                      </span>
+                                    )}
+                                    {isOfflineSaved && (
+                                      <span className="inline-flex items-center gap-1 font-medium text-[var(--vm-emerald-fg)]">
+                                        <WifiOff className="w-3 h-3" aria-hidden="true" /> Offline
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
-                              </span>
+                                <div className="text-[14px] font-semibold text-[var(--vm-text)] leading-snug line-clamp-1">
+                                  {getDocTitle(doc)}
+                                </div>
+                                {cleanSummary && (
+                                  <p className="text-[12.5px] text-[var(--vm-text-secondary)] leading-relaxed line-clamp-2">
+                                    {cleanSummary}
+                                  </p>
+                                )}
+                                {topLab && (
+                                  <div className="inline-flex items-center gap-1.5 mt-0.5 px-2.5 py-0.5 rounded-full bg-[var(--vm-subtle)] text-[11px] font-semibold tabular-nums text-[var(--vm-text)]">
+                                    <span>{topLab.test}:</span>
+                                    <span>
+                                      {topLab.value}
+                                      {topLab.unit ? ` ${topLab.unit}` : ''}
+                                    </span>
+                                    <LabFlagIcon flag={topLab.flag} />
+                                  </div>
+                                )}
+                              </Link>
+
+                              {/* Quiet WhatsApp-style footer */}
+                              <div className="flex items-center justify-between gap-2 pt-1.5">
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleTogglePin(doc)}
+                                    className={`h-7 px-2 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                      isPinned
+                                        ? 'bg-[var(--vm-emerald-bg)] text-[var(--vm-emerald-fg)]'
+                                        : 'text-[var(--vm-text-muted)] hover:bg-[var(--vm-subtle)] hover:text-[var(--vm-text)]'
+                                    }`}
+                                  >
+                                    {isPinned ? (
+                                      <PinOff className="w-3 h-3" aria-hidden="true" />
+                                    ) : (
+                                      <Pin className="w-3 h-3" aria-hidden="true" />
+                                    )}
+                                    <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setShareDocs([doc]);
+                                      setShareOpen(true);
+                                    }}
+                                    className="h-7 px-2 rounded-full text-[11px] font-semibold text-[var(--vm-text-muted)] hover:bg-[var(--vm-subtle)] hover:text-[var(--vm-text)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <Share2 className="w-3 h-3" aria-hidden="true" />
+                                    <span>Share</span>
+                                  </button>
+                                </div>
+                                <span className="text-[11px] text-[var(--vm-text-muted)] tabular-nums">
+                                  {doc.doc_date ? formatDocDate(doc.doc_date) : ''}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                          </div>
-                        </article>
+                          </article>
                         </div>
                       );
                     })}
