@@ -205,7 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <img
             src="/mark.svg"
             alt=""
-            className="w-9 h-9 rounded-xl shadow-xs shrink-0"
+            className="vm-brand-mark w-9 h-9 rounded-xl shadow-xs shrink-0"
             aria-hidden="true"
           />
           <div className="min-w-0">
@@ -443,7 +443,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           style={{ backgroundColor: 'var(--vm-surface)' }}
         >
           <Link to="/" className="flex items-center gap-2">
-            <img src="/mark.svg" alt="" className="w-7 h-7 rounded-lg shrink-0" aria-hidden="true" />
+            <img src="/mark.svg" alt="" className="vm-brand-mark w-7 h-7 rounded-lg shrink-0" aria-hidden="true" />
             <span className="font-bold text-sm text-slate-900">VaultMed</span>
           </Link>
           <div className="flex items-center gap-1.5">

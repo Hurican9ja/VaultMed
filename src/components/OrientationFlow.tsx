@@ -37,7 +37,7 @@ function CarePocketSvg({ size = 84 }: { size?: number }) {
       alt=""
       width={size}
       height={size}
-      className="rounded-2xl shadow-xs shrink-0"
+      className="vm-brand-mark rounded-2xl shadow-xs shrink-0"
       aria-hidden="true"
     />
   );

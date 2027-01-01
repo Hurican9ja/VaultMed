@@ -543,6 +543,21 @@ html.theme-wiping::view-transition-new(root) {
 }
 
 /* Clean printable Member Health Snapshot & reports */
+.vm-brand-mark {
+  transition: transform 220ms var(--vm-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow 220ms var(--vm-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  will-change: transform;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vm-brand-mark:hover {
+    transform: translateY(-1px) scale(1.06);
+  }
+}
+.vm-brand-mark:active {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+}
+
 @media print {
   aside,
   nav,

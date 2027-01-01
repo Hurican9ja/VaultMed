@@ -126,7 +126,7 @@ export function LoginPage() {
       >
         <div className="text-center space-y-2">
           <div className="w-16 h-16 mx-auto flex items-center justify-center">
-            <img src="/mark.svg" alt="VaultMed" width="64" height="64" className="w-16 h-16 rounded-2xl shadow-xs" />
+            <img src="/mark.svg" alt="VaultMed" width="64" height="64" className="vm-brand-mark w-16 h-16 rounded-2xl shadow-xs" />
           </div>
           <h1 className="text-[26px] font-bold text-[var(--vm-text)] tracking-tight">VaultMed</h1>
           <p className="text-sm text-[var(--vm-text-muted)]">
