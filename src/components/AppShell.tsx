@@ -259,11 +259,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <span className="truncate">{label}</span>
                     </span>
                     {pill ? (
-                      <span className="relative z-10 px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-semibold">
+                      <span className="relative z-10 px-1.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[12px] font-semibold">
                         {pill}
                       </span>
                     ) : badge > 0 ? (
-                      <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
+                      <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[12px] font-semibold tabular-nums">
                         {badge}
                       </span>
                     ) : null}
@@ -277,7 +277,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="pt-2 border-t border-slate-100 space-y-2">
               {pinnedSidebarMembers.length > 0 && (
                 <div className="space-y-1">
-                  <div className="px-3.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 inline-flex items-center gap-1">
+                  <div className="px-3.5 pb-0.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500 inline-flex items-center gap-1">
                     <Pin className="w-3 h-3 text-teal-700" aria-hidden="true" />
                     Pinned
                   </div>
@@ -294,7 +294,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       }
                     >
                       <span
-                        className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                        className={`w-7 h-7 rounded-full border text-[12px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
                           member.id,
                         )}`}
                         aria-hidden="true"
@@ -308,7 +308,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
               {otherSidebarMembers.length > 0 && (
                 <div className="space-y-1">
-                  <div className="px-3.5 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="px-3.5 pb-0.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
                     {pinnedSidebarMembers.length > 0 ? 'All Family' : 'Family'}
                   </div>
                   {otherSidebarMembers.map((member) => (
@@ -324,7 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       }
                     >
                       <span
-                        className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
+                        className={`w-7 h-7 rounded-full border text-[12px] font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(
                           member.id,
                         )}`}
                         aria-hidden="true"
@@ -430,12 +430,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-slate-900 truncate">{myName}</div>
                   {myName !== user.email && (
-                    <div className="text-[10px] text-slate-500 truncate">{user.email}</div>
+                    <div className="text-[12px] text-slate-500 truncate">{user.email}</div>
                   )}
                 </div>
               </Link>
             )}
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="text-[12px] text-slate-500 leading-relaxed">
               For keeping records safe — always check the original report or ask your doctor.
             </p>
           </div>

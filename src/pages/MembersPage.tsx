@@ -338,8 +338,21 @@ export function MembersPage() {
                       {getMemberInitials(member.full_name)}
                     </span>
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-slate-900 text-base group-hover:text-teal-700 transition-colors inline-flex items-center gap-1 max-w-full">
+                      <h3 className="font-semibold text-slate-900 text-base group-hover:text-teal-700 transition-colors inline-flex items-center gap-1.5 max-w-full">
                         <span className="truncate">{member.full_name}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[12px] font-medium shrink-0 ${
+                            member.linked_user_id && member.linked_user_id === user?.id
+                              ? 'bg-[var(--vm-accent-soft)] text-[var(--vm-accent-text)]'
+                              : 'bg-[var(--vm-subtle)] text-[var(--vm-text-muted)]'
+                          }`}
+                        >
+                          {member.linked_user_id
+                            ? member.linked_user_id === user?.id
+                              ? 'You'
+                              : 'Linked'
+                            : 'Managed'}
+                        </span>
                         <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" aria-hidden="true" />
                       </h3>
                       <p className="text-xs text-slate-500 tabular-nums">
@@ -412,7 +425,7 @@ export function MembersPage() {
                     {member.conditions.map((c) => (
                       <span
                         key={c}
-                        className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-100 text-[11px] font-medium"
+                        className="px-2.5 py-0.5 rounded-full bg-[var(--vm-subtle)] text-[var(--vm-text)] text-[12px] font-medium"
                       >
                         {c}
                       </span>
