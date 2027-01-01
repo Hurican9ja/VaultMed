@@ -755,9 +755,9 @@ export function ChatHubPage() {
                 </div>
               )}
 
-              {/* Message Thread Scroll Area (centered balanced reading column on wide monitors) */}
-              <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4">
-                <div className="max-w-3xl mx-auto w-full space-y-4">
+              {/* Message Thread Scroll Area (true full-width WhatsApp PC canvas rhythm) */}
+              <div className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-10 py-4">
+                <div className="w-full space-y-2">
                 {search.hasFilters && search.matchedMeds.length > 0 && (
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     {search.matchedMeds.slice(0, 8).map((med) => (
@@ -798,9 +798,9 @@ export function ChatHubPage() {
                 )}
 
                 {threadDateGroups.map((group) => (
-                  <div key={group.divider} className="space-y-3">
-                    <div className="flex justify-center">
-                      <span className="px-3 py-1 rounded-full bg-[var(--vm-surface)] border border-[var(--vm-border)] text-xs font-semibold text-[var(--vm-text-muted)] tabular-nums shadow-xs">
+                  <div key={group.divider} className="space-y-2">
+                    <div className="flex justify-center pt-2 pb-1">
+                      <span className="px-3 py-1 rounded-lg bg-[var(--vm-surface)]/95 border border-[var(--vm-border)] text-[11px] font-semibold text-[var(--vm-text-muted)] tabular-nums shadow-xs">
                         {group.divider}
                       </span>
                     </div>
@@ -812,23 +812,36 @@ export function ChatHubPage() {
                       const isChecked = selectedIds.includes(doc.id);
                       const vis = inferDocVisibility(doc);
                       const topLab = doc.lab_values?.[0];
+                      const isRightSide = doc.doc_type === 'bill';
+                      const cleanSummary = doc.ai_summary
+                        ?.replace(/\s*No medical advice\.?/gi, '')
+                        .trim();
 
                       return (
-                        <article
+                        <div
                           key={doc.id}
+                          className={`flex ${isRightSide ? 'justify-end' : 'justify-start'}`}
+                        >
+                        <article
                           onClick={selectMode ? () => toggleSelect(doc.id) : undefined}
-                          className={`w-full rounded-2xl rounded-tl-md border shadow-[var(--vm-card-shadow)] overflow-hidden transition-colors ${
+                          className={`w-full ${
+                            isRightSide
+                              ? 'max-w-[390px] rounded-2xl rounded-tr-sm'
+                              : 'max-w-[460px] rounded-2xl rounded-tl-sm'
+                          } border shadow-xs overflow-hidden transition-colors ${
                             selectMode ? 'cursor-pointer' : ''
                           } ${
                             isChecked
                               ? 'border-[var(--vm-accent)] bg-[var(--vm-accent-soft)]'
-                              : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-border-strong)]'
+                              : isRightSide
+                                ? 'border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] hover:border-[var(--vm-accent)]'
+                                : 'border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-border-strong)]'
                           }`}
                         >
                           {selectMode && (
-                            <div className="px-3.5 pt-2.5 flex items-center gap-2 text-xs font-semibold text-[var(--vm-accent-fg)]">
+                            <div className="px-3 pt-2 flex items-center gap-2 text-xs font-semibold text-[var(--vm-accent-fg)]">
                               <span
-                                className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                                className={`w-4 h-4 rounded border flex items-center justify-center ${
                                   isChecked
                                     ? 'bg-[var(--vm-accent)] border-[var(--vm-accent)] text-[var(--vm-on-accent)]'
                                     : 'border-[var(--vm-border-strong)] bg-[var(--vm-surface)]'
@@ -839,12 +852,12 @@ export function ChatHubPage() {
                               <span>{isChecked ? 'Selected' : 'Tap to select'}</span>
                             </div>
                           )}
-                          <div className={firstImage ? 'flex flex-col sm:flex-row sm:items-stretch' : ''}>
+                          <div className={firstImage ? 'flex items-start gap-3 p-2.5' : 'p-3'}>
                           {firstImage && (
                             <button
                               type="button"
                               onClick={() => navigate(`/documents/${doc.id}`)}
-                              className="block w-full h-40 sm:w-36 sm:h-auto sm:min-h-[124px] shrink-0 bg-[var(--vm-subtle)] sm:border-r border-b sm:border-b-0 border-[var(--vm-border)] overflow-hidden cursor-pointer"
+                              className="block w-24 h-24 rounded-xl shrink-0 bg-[var(--vm-subtle)] border border-[var(--vm-border)] overflow-hidden cursor-pointer"
                               aria-label={`Open ${getDocTitle(doc)}`}
                             >
                               <LazyReportImage
@@ -853,40 +866,40 @@ export function ChatHubPage() {
                                 className="w-full h-full object-cover"
                                 fallback={
                                   <div className="w-full h-full flex items-center justify-center text-[var(--vm-text-muted)]">
-                                    <FileText className="w-7 h-7 opacity-40" aria-hidden="true" />
+                                    <FileText className="w-6 h-6 opacity-40" aria-hidden="true" />
                                   </div>
                                 }
                               />
                             </button>
                           )}
 
-                          <div className="p-3.5 space-y-2 flex-1 min-w-0 flex flex-col justify-between">
+                          <div className="flex-1 min-w-0 space-y-1.5">
                             <Link to={`/documents/${doc.id}`} className="block space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-2 py-0.5 rounded-lg bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
+                                <span className="px-2 py-0.5 rounded-md bg-[var(--vm-surface)]/80 border border-[var(--vm-border)] text-[var(--vm-accent-fg)] text-[11px] font-semibold">
                                   {DOC_TYPE_SHORT[doc.doc_type]}
                                 </span>
                                 {activeThread === 'all' && (
-                                  <span className="text-xs font-medium text-[var(--vm-text-secondary)]">
+                                  <span className="text-[11px] font-medium text-[var(--vm-text-secondary)]">
                                     {doc.member_name}
                                   </span>
                                 )}
                                 {isOfflineSaved && (
-                                  <span className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--vm-emerald-fg)]">
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--vm-emerald-fg)]">
                                     <WifiOff className="w-3 h-3" aria-hidden="true" /> Offline
                                   </span>
                                 )}
                               </div>
-                              <div className="text-sm font-bold text-[var(--vm-text)] leading-snug">
+                              <div className="text-[13.5px] font-bold text-[var(--vm-text)] leading-snug line-clamp-1">
                                 {getDocTitle(doc)}
                               </div>
-                              {doc.ai_summary && (
+                              {cleanSummary && (
                                 <p className="text-xs text-[var(--vm-text-secondary)] leading-relaxed line-clamp-2">
-                                  {doc.ai_summary}
+                                  {cleanSummary}
                                 </p>
                               )}
                               {topLab && (
-                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--vm-subtle)] text-xs font-semibold tabular-nums text-[var(--vm-text)]">
+                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--vm-subtle)] text-[11px] font-semibold tabular-nums text-[var(--vm-text)]">
                                   <span>{topLab.test}:</span>
                                   <span>
                                     {topLab.value}
@@ -898,21 +911,21 @@ export function ChatHubPage() {
                             </Link>
 
                             {/* Bubble Footer (Actions + Privacy icon like WhatsApp checkmarks) */}
-                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--vm-border)]">
+                            <div className="flex items-center justify-between gap-2 pt-1">
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => void handleTogglePin(doc)}
-                                  className={`min-h-9 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                  className={`min-h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
                                     isPinned
                                       ? 'bg-[var(--vm-emerald-bg)] text-[var(--vm-emerald-fg)]'
                                       : 'hover:bg-[var(--vm-subtle)] text-[var(--vm-text-muted)]'
                                   }`}
                                 >
                                   {isPinned ? (
-                                    <PinOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <PinOff className="w-3 h-3" aria-hidden="true" />
                                   ) : (
-                                    <Pin className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <Pin className="w-3 h-3" aria-hidden="true" />
                                   )}
                                   <span>{isPinned ? 'Pinned' : 'Pin'}</span>
                                 </button>
@@ -922,14 +935,14 @@ export function ChatHubPage() {
                                     setShareDocs([doc]);
                                     setShareOpen(true);
                                   }}
-                                  className="min-h-9 px-2.5 rounded-lg hover:bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text-muted)] inline-flex items-center gap-1 cursor-pointer"
+                                  className="min-h-7 px-2 rounded-lg hover:bg-[var(--vm-subtle)] text-[11px] font-semibold text-[var(--vm-text-muted)] inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <Share2 className="w-3 h-3" aria-hidden="true" />
                                   <span>Share</span>
                                 </button>
                               </div>
                               <span
-                                className="inline-flex items-center gap-1 text-xs text-[var(--vm-text-muted)]"
+                                className="inline-flex items-center gap-1 text-[11px] text-[var(--vm-text-muted)]"
                                 title={
                                   vis === 'private'
                                     ? 'Only Me'
@@ -950,6 +963,7 @@ export function ChatHubPage() {
                           </div>
                           </div>
                         </article>
+                        </div>
                       );
                     })}
                   </div>
@@ -1045,9 +1059,9 @@ export function ChatHubPage() {
               ) : (
               <form
                 onSubmit={(e) => void handleSendQuestion(e)}
-                className="px-3 sm:px-6 pb-3 pt-2 shrink-0"
+                className="px-3 sm:px-4 pb-3 pt-1.5 shrink-0"
               >
-                <div className="max-w-3xl mx-auto w-full flex items-center gap-2 rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-sm px-2 py-1.5">
+                <div className="w-full flex items-center gap-1.5 rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-sm px-2 py-1.5">
                 <input
                   type="text"
                   value={inputText}
