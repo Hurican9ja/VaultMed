@@ -510,7 +510,7 @@ export function ChatHubPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-[var(--vm-border)]">
+          <div className="px-2 py-1.5 flex-1 overflow-y-auto space-y-1">
             {chatList.length === 0 ? (
               <div className="p-6 text-center text-xs text-[var(--vm-text-muted)]">
                 No family chats match your search.
@@ -523,7 +523,7 @@ export function ChatHubPage() {
                     key={row.id}
                     type="button"
                     onClick={() => handleOpenThread(row.id)}
-                    className={`relative w-full px-4 py-3.5 flex items-center gap-3 text-left cursor-pointer transition-colors ${
+                    className={`relative w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left cursor-pointer transition-colors ${
                       selected ? '' : 'hover:bg-[var(--vm-subtle)]'
                     }`}
                   >
@@ -531,7 +531,7 @@ export function ChatHubPage() {
                       <motion.span
                         layoutId="chat-active-row"
                         transition={SPRING_TAB}
-                        className="absolute inset-0 bg-[var(--vm-accent-soft)] -z-0"
+                        className="absolute inset-0 rounded-xl bg-[var(--vm-subtle)] border border-[var(--vm-border)] -z-0"
                         aria-hidden="true"
                       />
                     )}
@@ -584,7 +584,7 @@ export function ChatHubPage() {
 
         {/* RIGHT: Active WhatsApp-Style Thread */}
         <section
-          className={`flex flex-col bg-[var(--vm-canvas)] h-full min-h-0 overflow-hidden ${
+          className={`flex flex-col vm-chat-canvas h-full min-h-0 overflow-hidden ${
             activeThread ? 'flex' : 'hidden lg:flex'
           }`}
         >
@@ -1045,17 +1045,16 @@ export function ChatHubPage() {
               ) : (
               <form
                 onSubmit={(e) => void handleSendQuestion(e)}
-                className="px-3 sm:px-6 py-3 border-t border-[var(--vm-border)] shrink-0"
-                style={{ backgroundColor: 'var(--vm-surface)' }}
+                className="px-3 sm:px-6 pb-3 pt-2 shrink-0"
               >
-                <div className="max-w-3xl mx-auto w-full flex items-center gap-2">
+                <div className="max-w-3xl mx-auto w-full flex items-center gap-2 rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-sm px-2 py-1.5">
                 <input
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder={`Ask in ${threadTitle}…`}
                   aria-label="Ask about reports in this chat"
-                  className="flex-1 min-w-0 min-h-11 rounded-full border border-[var(--vm-border)] bg-[var(--vm-subtle)] px-4 text-sm"
+                  className="flex-1 min-w-0 min-h-10 bg-transparent px-3 text-sm text-[var(--vm-text)] placeholder:text-[var(--vm-text-muted)] focus:outline-none"
                 />
                 {inputText.trim() ? (
                   <motion.button

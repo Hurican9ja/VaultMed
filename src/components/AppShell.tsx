@@ -201,8 +201,107 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
 
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 print:hidden">
+      {/* Desktop Sidebar (collapses to sleek WhatsApp-style icon rail on Chat) */}
+      <aside
+        className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 print:hidden transition-[width] duration-200 ${
+          isFullBleedChat ? 'md:w-[68px] items-center' : 'md:w-64'
+        }`}
+      >
+        {isFullBleedChat ? (
+          <>
+            <div className="py-3.5 flex items-center justify-center border-b border-slate-100 w-full">
+              <Link to="/" title="VaultMed">
+                <img
+                  src="/mark.svg"
+                  alt="VaultMed"
+                  className="vm-brand-mark w-9 h-9 rounded-xl shadow-xs shrink-0"
+                />
+              </Link>
+            </div>
+            <div className="py-3 flex-1 overflow-y-auto flex flex-col items-center gap-1.5 w-full px-2">
+              <Link
+                to="/upload"
+                title="Add Report"
+                aria-label="Add Report"
+                className="w-11 h-11 rounded-xl bg-teal-700 hover:bg-teal-800 text-white flex items-center justify-center shadow-xs transition-colors mb-1"
+              >
+                <Plus className="w-5 h-5" strokeWidth={2.4} aria-hidden="true" />
+              </Link>
+              {desktopNavItems.map(({ to, label, icon: Icon, end, badge }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  title={label}
+                  aria-label={label}
+                  className={({ isActive }) =>
+                    `relative w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
+                      isActive
+                        ? 'bg-teal-50 text-teal-800 border border-teal-100'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`
+                  }
+                >
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  {badge > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {badge}
+                    </span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+            <div className="py-3 border-t border-slate-100 flex flex-col items-center gap-2 w-full px-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
+                aria-label={theme === 'dark' ? 'Switch to light look' : 'Switch to dark look'}
+                className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+              >
+                <BlurredIconSwap iconKey={theme}>
+                  {theme === 'dark' ? (
+                    <Sun className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Moon className="w-4 h-4" />
+                  )}
+                </BlurredIconSwap>
+              </button>
+              <NavLink
+                to="/settings"
+                title="Settings"
+                aria-label="Settings"
+                className={({ isActive }) =>
+                  `relative w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
+                    isActive
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`
+                }
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                {pendingRequestCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[var(--vm-accent)]" />
+                )}
+              </NavLink>
+              {user?.id && (
+                <Link
+                  to={`/profiles/${user.id}`}
+                  title={myName}
+                  className="p-0.5 rounded-full hover:bg-slate-100 transition-colors"
+                >
+                  <UserAvatar
+                    profile={{ avatar_path: null, avatar_url: myGoogleAvatar }}
+                    seedId={user.id}
+                    name={myName}
+                    size="xs"
+                  />
+                </Link>
+              )}
+            </div>
+          </>
+        ) : (
+        <>
         <div className="px-5 py-4 flex items-center gap-2.5 border-b border-slate-100">
           <img
             src="/mark.svg"
@@ -435,10 +534,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             </p>
           </div>
         </div>
+        </>
+        )}
       </aside>
 
       {/* Main Content */}
-      <main id="main-content" className="flex-1 md:pl-64 pb-24 md:pb-8">
+      <main
+        id="main-content"
+        className={`flex-1 transition-[padding] duration-200 ${
+          isFullBleedChat ? 'md:pl-[68px] pb-0' : 'md:pl-64 pb-24 md:pb-8'
+        }`}
+      >
         {/* Mobile Top Bar (Solid opaque surface) */}
         <div
           className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 border-b border-[var(--vm-border)] pt-safe print:hidden"
