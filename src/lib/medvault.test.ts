@@ -939,7 +939,6 @@ describe('UX Masterplan helpers: medical glossary & consistent member identity',
   it('sanitizes saved frontend mode safely', () => {
     expect(sanitizeFrontendMode('default')).toBe('default');
     expect(sanitizeFrontendMode('chat')).toBe('chat');
-    expect(sanitizeFrontendMode('binder')).toBe('binder');
     expect(sanitizeFrontendMode('unknown')).toBe('default');
     expect(sanitizeFrontendMode(null)).toBe('default');
   });

@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
-  BookOpen,
   Check,
   ChevronRight,
   Copy,
@@ -586,15 +585,10 @@ export function SettingsPage() {
     {
       id: 'frontend',
       title: 'Frontend',
-      subtitle:
-        frontendMode === 'chat'
-          ? 'Active: Chat'
-          : frontendMode === 'binder'
-            ? 'Active: Binder'
-            : 'Active: Default',
+      subtitle: frontendMode === 'chat' ? 'Active: Chat' : 'Active: Default',
       icon: LayoutGrid,
       iconTone: 'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
-      keywords: 'frontend layout view mode default chat whatsapp binder timeline preview switch ui interface',
+      keywords: 'frontend layout view mode default chat whatsapp timeline preview switch ui interface',
     },
     {
       id: 'family',
@@ -715,23 +709,6 @@ export function SettingsPage() {
           iconTone:
             'bg-[var(--vm-emerald-bg)] border-[var(--vm-emerald-border)] text-[var(--vm-emerald-fg)]',
         },
-        {
-          id: 'binder',
-          number: '3',
-          title: 'Binder',
-          bestFor: 'Doctor visits, lab tracking & computer screens',
-          description:
-            'Organized like a hospital folder with tabbed dividers. Reports from the same doctor visit are automatically grouped on one timeline.',
-          points: [
-            'Full search, filters, Ask AI, lab trends & matching meds',
-            'Flat tabs: Visits · Labs · Rx · Scans · Bills · Meds · Show Doctor',
-            'Side-by-side live PDF/photo preview pane + bulk Select',
-          ],
-          previewTo: '/binder',
-          icon: BookOpen,
-          iconTone:
-            'bg-[var(--vm-sky-bg)] border-[var(--vm-sky-border)] text-[var(--vm-sky-fg)]',
-        },
       ];
 
       return (
@@ -739,7 +716,7 @@ export function SettingsPage() {
           <div className="rounded-2xl bg-[var(--vm-surface)] border border-[var(--vm-border)] p-4 sm:p-5 space-y-1">
             <h2 className="text-base font-semibold text-[var(--vm-text)]">Choose Your Frontend</h2>
             <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] leading-relaxed">
-              All 3 frontends include the exact same features — search, filters, Ask AI, lab trends,
+              Both frontends include the exact same features — search, filters, Ask AI, lab trends,
               upcoming visits, Hospital Pins, and bulk share/download — saved per device so each
               family member can pick what feels easiest.
             </p>

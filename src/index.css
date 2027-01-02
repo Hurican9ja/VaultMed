@@ -326,7 +326,7 @@ html.dark .vm-toast {
   animation: vm-shimmer 1.25s ease-in-out infinite;
 }
 
-/* Tactile press feedback for buttons, chips, interactive cards & binder tiles */
+/* Tactile press feedback for buttons, chips & interactive cards */
 .vm-press {
   transition: transform 140ms var(--vm-ease-out), background-color 140ms ease, border-color 140ms ease;
 }

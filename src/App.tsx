@@ -58,9 +58,6 @@ const StatsPage = lazy(() =>
 const ChatHubPage = lazy(() =>
   import('./pages/ChatHubPage').then((m) => ({ default: m.ChatHubPage })),
 );
-const BinderHubPage = lazy(() =>
-  import('./pages/BinderHubPage').then((m) => ({ default: m.BinderHubPage })),
-);
 
 function RouteFallback() {
   return (
@@ -80,14 +77,7 @@ export function App() {
     return () => window.removeEventListener(FRONTEND_MODE_CHANGE_EVENT, sync);
   }, []);
 
-  const homeElement =
-    frontendMode === 'chat' ? (
-      <ChatHubPage />
-    ) : frontendMode === 'binder' ? (
-      <BinderHubPage />
-    ) : (
-      <VaultHomePage />
-    );
+  const homeElement = frontendMode === 'chat' ? <ChatHubPage /> : <VaultHomePage />;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -115,7 +105,6 @@ export function App() {
                             <Route path="/files" element={<FilesExplorerPage />} />
                             <Route path="/stats" element={<StatsPage />} />
                             <Route path="/chat" element={<ChatHubPage />} />
-                            <Route path="/binder" element={<BinderHubPage />} />
                             <Route path="/trash" element={<TrashPage />} />
                             <Route path="/help" element={<HelpPage />} />
                             <Route path="/settings" element={<SettingsPage />} />

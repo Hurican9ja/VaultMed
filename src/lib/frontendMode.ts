@@ -1,11 +1,11 @@
-export type FrontendMode = 'default' | 'chat' | 'binder';
+export type FrontendMode = 'default' | 'chat';
 
 const STORAGE_KEY = 'vaultmed_frontend_mode_v1';
 
 export const FRONTEND_MODE_CHANGE_EVENT = 'vaultmed-frontend-mode-changed';
 
 export function sanitizeFrontendMode(raw: unknown): FrontendMode {
-  if (raw === 'chat' || raw === 'binder' || raw === 'default') return raw;
+  if (raw === 'chat' || raw === 'default') return raw;
   return 'default';
 }
 

@@ -3,7 +3,6 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
-  BookOpen,
   ChevronRight,
   Download,
   FolderKanban,
@@ -68,10 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isFullBleedChat =
     location.pathname.startsWith('/chat') ||
     (location.pathname === '/' && frontendMode === 'chat');
-  const isWideRoute =
-    location.pathname.startsWith('/files') ||
-    location.pathname.startsWith('/binder') ||
-    (location.pathname === '/' && frontendMode === 'binder');
+  const isWideRoute = location.pathname.startsWith('/files');
   const {
     isOffline,
     members,
@@ -665,20 +661,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="flex items-center gap-3">
                 <MessageCircle className="w-5 h-5 text-[var(--vm-accent-text)] shrink-0" aria-hidden="true" />
                 Family Chat
-                <span className="px-2 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
-                  Preview
-                </span>
-              </span>
-              <ChevronRight className="w-4 h-4 text-[var(--vm-text-muted)] shrink-0" aria-hidden="true" />
-            </Link>
-            <Link
-              to="/binder"
-              onClick={() => setAccountSheetOpen(false)}
-              className="min-h-12 px-3 rounded-xl hover:bg-[var(--vm-subtle)] flex items-center justify-between text-sm font-medium text-[var(--vm-text)] transition-colors"
-            >
-              <span className="flex items-center gap-3">
-                <BookOpen className="w-5 h-5 text-[var(--vm-accent-text)] shrink-0" aria-hidden="true" />
-                Medical Binders
                 <span className="px-2 py-0.5 rounded-full bg-[var(--vm-accent-soft)] border border-[var(--vm-accent-border)] text-[var(--vm-accent-fg)] text-xs font-semibold">
                   Preview
                 </span>
