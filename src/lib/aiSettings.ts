@@ -3,7 +3,6 @@ import type { AiSettings } from './types';
 
 const AI_SETTINGS_STORAGE_KEY = 'medvault_ai_settings_v1';
 const SERVER_AI_STATUS_KEY = 'vaultmed_server_ai_v1';
-const ENV_GEMINI_KEY = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? '';
 
 export const AI_SETTINGS_CHANGE_EVENT = 'vaultmed-ai-settings-change';
 
@@ -61,7 +60,7 @@ export function getAiSettings(): AiSettings {
       // Default to Google Gemini AI on every device (uses server proxy when available)
       return {
         provider: 'gemini',
-        geminiApiKey: ENV_GEMINI_KEY,
+        geminiApiKey: '',
         geminiModel: DEFAULT_GEMINI_MODEL,
       };
     }
@@ -73,13 +72,13 @@ export function getAiSettings(): AiSettings {
       !savedModel || savedModel === 'gemini-2.5-flash' ? DEFAULT_GEMINI_MODEL : savedModel;
     return {
       provider: parsed.provider === 'manual' ? 'manual' : 'gemini',
-      geminiApiKey: localKey || ENV_GEMINI_KEY,
+      geminiApiKey: localKey,
       geminiModel: normalizedModel,
     };
   } catch {
     return {
       provider: 'gemini',
-      geminiApiKey: ENV_GEMINI_KEY,
+      geminiApiKey: '',
       geminiModel: DEFAULT_GEMINI_MODEL,
     };
   }

@@ -3,19 +3,118 @@ import * as webpush from 'web-push';
 /**
  * Zero-cost ($0) Vercel Serverless Function to notify VaultMed admins when a
  * family member taps "Request Access":
- *  - Web Push (VAPID): instant PWA notification to opted-in admin devices
- *    (requires VITE_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, SUPABASE_SERVICE_ROLE_KEY).
- *  - Optional Email (Resend Free: 100 emails/day): sent when RESEND_API_KEY and
- *    ADMIN_NOTIFY_EMAIL are configured.
+ *  - Web Push (VAPID): instant PWA notification to opted-in admin devices.
+ *  - Optional Email (Resend Free: 100 emails/day).
  *
- * Also supports `{ mode: "test" }` for verified admins to test alerts on their device.
+ * Security controls:
+ *  - Strict CORS origin allowlist (ALLOWED_ORIGINS env var + same-origin Host).
+ *  - Verifies caller's Bearer JWT against Supabase Auth.
+ *  - Per-user & per-IP rate limiting (sliding window).
+ *  - Validates appUrl against allowed origins to prevent phishing links.
+ *  - Strips CR/LF from email subjects and HTML-escapes all interpolated text.
+ *  - Never leaks raw backend errors or environment variable names.
  */
+const WINDOW_MS = 15 * 60 * 1000;
+const MAX_PER_WINDOW_USER = 5;
+const MAX_PER_WINDOW_IP = 15;
+const rateBuckets = new Map();
+
+function checkRateLimit(key, now, limit) {
+  let list = rateBuckets.get(key);
+  if (!list) {
+    list = [];
+    rateBuckets.set(key, list);
+  }
+  const cutoff = now - WINDOW_MS;
+  while (list.length > 0 && list[0] <= cutoff) list.shift();
+  if (list.length >= limit) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((list[0] + WINDOW_MS - now) / 1000)) };
+  }
+  list.push(now);
+  if (rateBuckets.size > 3000) {
+    const firstKey = rateBuckets.keys().next().value;
+    if (firstKey) rateBuckets.delete(firstKey);
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getClientIp(req) {
+  const xff = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim().slice(0, 64);
+  }
+  return String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
+
+function getAllowedOrigins(req) {
+  const allowed = new Set(
+    (process.env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/$/, '').toLowerCase())
+      .filter(Boolean),
+  );
+  const host = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (host) {
+    allowed.add(`https://${host}`);
+    if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
+      allowed.add(`http://${host}`);
+    }
+  }
+  return allowed;
+}
+
+function applyStrictCors(req, res) {
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  const origin = req.headers?.origin || req.headers?.Origin;
+  if (!origin || typeof origin !== 'string') return true;
+
+  let originUrl;
+  try {
+    originUrl = new URL(origin);
+  } catch {
+    return false;
+  }
+
+  const allowed = getAllowedOrigins(req);
+  if (!allowed.has(originUrl.origin.toLowerCase())) return false;
+
+  res.setHeader('Access-Control-Allow-Origin', originUrl.origin);
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Max-Age', '600');
+  return true;
+}
+
+function sanitizeSafeAppUrl(req, rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    const allowed = getAllowedOrigins(req);
+    if (!allowed.has(parsed.origin.toLowerCase())) return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
 function escapeHtml(s) {
-  return s
+  return String(s || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderControls(s) {
+  return String(s || '').replace(/[\r\n]+/g, ' ').trim();
 }
 
 async function deleteDeadSubscription(supabaseUrl, serviceRoleKey, endpoint) {
@@ -82,8 +181,22 @@ async function sendPushToSubscriptions({
 }
 
 export default async function handler(req, res) {
+  if (!applyStrictCors(req, res)) {
+    return res.status(403).json({ error: 'Origin not allowed.' });
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const now = Date.now();
+  const ip = getClientIp(req);
+  const ipLimit = checkRateLimit(`notify:ip:${ip}`, now, MAX_PER_WINDOW_IP);
+  if (!ipLimit.allowed) {
+    res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
+    return res.status(429).json({ error: 'Too many notification requests. Try again later.' });
   }
 
   const rawSupabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -104,10 +217,13 @@ export default async function handler(req, res) {
 
   let payload = {};
   if (typeof req.body === 'string') {
+    if (req.body.length > 16384) {
+      return res.status(413).json({ error: 'Request payload too large.' });
+    }
     try {
       payload = JSON.parse(req.body || '{}');
     } catch {
-      payload = {};
+      return res.status(400).json({ error: 'Invalid JSON request body.' });
     }
   } else if (req.body && typeof req.body === 'object') {
     payload = req.body;
@@ -118,12 +234,17 @@ export default async function handler(req, res) {
   }
 
   const authHeader = req.headers?.authorization || req.headers?.Authorization || '';
-  if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ') || !supabaseUrl || !supabaseAnonKey) {
+  if (
+    typeof authHeader !== 'string' ||
+    !authHeader.startsWith('Bearer ') ||
+    authHeader.length > 4096 ||
+    !supabaseUrl ||
+    !supabaseAnonKey
+  ) {
     return res.status(401).json({ error: 'Missing authentication' });
   }
 
   try {
-    // Verify the caller's token against Supabase Auth so spoofed alerts cannot be sent
     const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
       method: 'GET',
       headers: {
@@ -142,13 +263,18 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'No verified email found' });
     }
 
-    // Self-test notification path (tests ONLY the signed-in caller's own subscribed device(s);
-    // does not require admin role so any opted-in user can verify their alerts work)
+    const uLimit = checkRateLimit(`notify:u:${verifiedUserId}`, now, MAX_PER_WINDOW_USER);
+    if (!uLimit.allowed) {
+      res.setHeader('Retry-After', String(uLimit.retryAfterSec));
+      return res.status(429).json({ error: 'Please wait before sending another alert.' });
+    }
+
+    // Self-test notification path (tests ONLY the signed-in caller's own subscribed device(s))
     if (payload.mode === 'test') {
       if (!pushConfigured) {
         return res.status(200).json({
           ok: false,
-          error: 'Push keys are not configured in hosting environment variables yet.',
+          error: 'Push notifications are not configured on the server yet.',
         });
       }
 
@@ -162,10 +288,10 @@ export default async function handler(req, res) {
         },
       );
       if (!subRes.ok) {
-        const errBody = await subRes.text().catch(() => '');
+        console.error('[notify-access-request] failed to read subscriptions:', subRes.status);
         return res.status(500).json({
           ok: false,
-          error: `Could not read push subscriptions (HTTP ${subRes.status}). Check SUPABASE_SERVICE_ROLE_KEY in Vercel.${errBody ? ` ${errBody.slice(0, 120)}` : ''}`,
+          error: 'Could not read notification subscriptions right now.',
         });
       }
 
@@ -188,18 +314,36 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, pushSentCount });
     }
 
-    // Normal access-request notification path
-    const requesterName = String(payload.requesterName || '').trim().slice(0, 80);
+    // Confirm caller genuinely has a pending access request before notifying admins (email or push!)
+    let hasPendingRequest = false;
+    if (serviceRoleKey) {
+      const pendingRes = await fetch(
+        `${supabaseUrl}/rest/v1/access_requests?email=eq.${encodeURIComponent(verifiedEmail)}&status=eq.pending&select=email&limit=1`,
+        {
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+          },
+        },
+      );
+      const pendingRows = pendingRes.ok ? await pendingRes.json() : [];
+      hasPendingRequest = Array.isArray(pendingRows) && pendingRows.length > 0;
+    }
+
+    if (!hasPendingRequest) {
+      return res.status(403).json({ error: 'No pending access request found for this account.' });
+    }
+
+    const requesterName = stripHeaderControls(String(payload.requesterName || '').slice(0, 80));
     const note = String(payload.note || '').trim().slice(0, 240);
-    const appUrl = String(payload.appUrl || '').trim();
-    const settingsLink = appUrl ? `${appUrl.replace(/\/$/, '')}/settings` : '';
+    const safeOrigin = sanitizeSafeAppUrl(req, payload.appUrl);
+    const settingsLink = safeOrigin ? `${safeOrigin}/settings` : '';
 
     let pushSentCount = 0;
     if (pushConfigured) {
       try {
-        // Confirm caller genuinely has a pending access request before notifying admins
-        const pendingRes = await fetch(
-          `${supabaseUrl}/rest/v1/access_requests?email=eq.${encodeURIComponent(verifiedEmail)}&status=eq.pending&select=email&limit=1`,
+        const allSubsRes = await fetch(
+          `${supabaseUrl}/rest/v1/admin_push_subscriptions?select=endpoint,p256dh,auth_secret`,
           {
             headers: {
               apikey: serviceRoleKey,
@@ -207,44 +351,31 @@ export default async function handler(req, res) {
             },
           },
         );
-        const pendingRows = pendingRes.ok ? await pendingRes.json() : [];
+        const allSubs = allSubsRes.ok ? await allSubsRes.json() : [];
 
-        if (Array.isArray(pendingRows) && pendingRows.length > 0) {
-          const allSubsRes = await fetch(
-            `${supabaseUrl}/rest/v1/admin_push_subscriptions?select=endpoint,p256dh,auth_secret`,
-            {
-              headers: {
-                apikey: serviceRoleKey,
-                Authorization: `Bearer ${serviceRoleKey}`,
-              },
-            },
-          );
-          const allSubs = allSubsRes.ok ? await allSubsRes.json() : [];
-
-          pushSentCount = await sendPushToSubscriptions({
-            rows: Array.isArray(allSubs) ? allSubs : [],
-            notificationPayload: {
-              title: 'VaultMed: Access Request',
-              body: `${requesterName || verifiedEmail} asked to join your family vault. Tap to review.`,
-              url: '/settings',
-              tag: `vaultmed-access-${verifiedEmail}`,
-            },
-            vapidSubject,
-            vapidPublicKey,
-            vapidPrivateKey,
-            supabaseUrl,
-            serviceRoleKey,
-          });
-        }
-      } catch {
-        // Never fail the entire request if push sending encounters an error
+        pushSentCount = await sendPushToSubscriptions({
+          rows: Array.isArray(allSubs) ? allSubs : [],
+          notificationPayload: {
+            title: 'VaultMed: Access Request',
+            body: `${requesterName || verifiedEmail} asked to join your family vault. Tap to review.`,
+            url: '/settings',
+            tag: `vaultmed-access-${verifiedEmail}`,
+          },
+          vapidSubject,
+          vapidPublicKey,
+          vapidPrivateKey,
+          supabaseUrl,
+          serviceRoleKey,
+        });
+      } catch (err) {
+        console.error('[notify-access-request] push error:', err instanceof Error ? err.message : 'unknown');
       }
     }
 
     let emailSent = false;
     if (emailConfigured) {
       try {
-        const subject = `VaultMed: ${requesterName || verifiedEmail} asked for access`;
+        const subject = stripHeaderControls(`VaultMed: ${requesterName || verifiedEmail} asked for access`).slice(0, 120);
         const text = [
           `${requesterName ? `${requesterName} (${verifiedEmail})` : verifiedEmail} has asked to join your VaultMed family records.`,
           note ? `Note: ${note}` : null,
@@ -290,7 +421,8 @@ export default async function handler(req, res) {
     }
 
     return res.status(200).json({ ok: true, pushSentCount, emailSent });
-  } catch {
-    return res.status(200).json({ ok: false, pushSentCount: 0, emailSent: false });
+  } catch (err) {
+    console.error('[notify-access-request] unexpected error:', err instanceof Error ? err.message : 'unknown');
+    return res.status(500).json({ ok: false, pushSentCount: 0, emailSent: false });
   }
 }
