@@ -1396,7 +1396,7 @@ export function SettingsPage() {
 
             <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all ${
+                className={`h-full rounded-full transition-[width] duration-300 ${
                   usagePct >= 85 ? 'bg-amber-500' : 'bg-teal-600'
                 }`}
                 style={{ width: `${Math.max(usagePct, aiUsage.usedToday > 0 ? 2 : 0)}%` }}
@@ -1418,7 +1418,7 @@ export function SettingsPage() {
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-500 leading-relaxed">
               Google doesn&apos;t send exact remaining quota back on API calls, so counts above track
               reads made from this device and reset at midnight.
             </p>
@@ -1443,7 +1443,7 @@ export function SettingsPage() {
               <>
                 <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all ${
+                    className={`h-full rounded-full transition-[width] duration-300 ${
                       usagePercent > 85 ? 'bg-amber-500' : 'bg-teal-600'
                     }`}
                     style={{ width: `${Math.max(usagePercent, stats.bytes > 0 ? 1 : 0)}%` }}

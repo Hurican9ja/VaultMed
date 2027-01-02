@@ -240,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <Icon className="w-5 h-5" aria-hidden="true" />
                   {badge > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] px-1 rounded-full bg-[var(--vm-accent)] text-[var(--vm-on-accent)] text-xs font-bold flex items-center justify-center tabular-nums">
                       {badge}
                     </span>
                   )}

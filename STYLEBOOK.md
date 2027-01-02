@@ -17,7 +17,7 @@ This document locks the visual scales and one-component-per-job rules used acros
 
 ## 3. Corner Radii (Concentric)
 - **Control (`rounded-xl`, `12px`)** — Buttons, inputs, selects, segmented pills, icon tiles.
-- **Card (`rounded-2xl`, `16px`)** — Content cards, banners, panels, toasts.
+- **Card (`rounded-[20px]`, `20px`)** — Content cards, banners, panels, toasts (aligned with `DESIGN.md`).
 - **Sheet / Modal (`rounded-3xl`, `24px`)** — Mobile bottom sheets, Account Sheet, Login card.
 - **Pill (`rounded-full`)** — Avatars, status dots, filter chips.
 

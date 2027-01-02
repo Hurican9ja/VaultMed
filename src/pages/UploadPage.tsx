@@ -1325,13 +1325,13 @@ export function UploadPage() {
               </div>
               <div className="h-2 w-full rounded-full bg-teal-200/70 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-teal-700 transition-all duration-300"
+                  className="h-full rounded-full bg-teal-700 transition-[width] duration-300"
                   style={{
                     width: `${Math.max(6, (batchPreparing.current / batchPreparing.total) * 100)}%`,
                   }}
                 />
               </div>
-              <p className="text-[11px] text-slate-600 truncate">
+              <p className="text-xs text-slate-600 truncate">
                 Optimizing {batchPreparing.fileName} so it uploads fast…
               </p>
             </div>
@@ -1368,11 +1368,11 @@ export function UploadPage() {
                   </div>
                   <div className="h-2 w-full rounded-full bg-teal-200/70 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-teal-700 transition-all duration-300"
+                      className="h-full rounded-full bg-teal-700 transition-[width] duration-300"
                       style={{ width: `${Math.max(6, pct)}%` }}
                     />
                   </div>
-                  <p className="text-[11px] text-slate-600 truncate">{batchSaveProgress.fileName}</p>
+                  <p className="text-xs text-slate-600 truncate">{batchSaveProgress.fileName}</p>
                 </div>
               );
             }
@@ -1396,7 +1396,7 @@ export function UploadPage() {
                   </div>
                   <div className="h-2 w-full rounded-full bg-teal-200/70 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-teal-700 transition-all duration-300"
+                      className="h-full rounded-full bg-teal-700 transition-[width] duration-300"
                       style={{ width: `${Math.max(8, pct)}%` }}
                     />
                   </div>
