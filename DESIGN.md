@@ -1,7 +1,7 @@
 ---
 name: VaultMed Design System
 version: 4.0.0
-description: Unified Care Pocket Heart design system across Android, Web, PC & PWA — Android v1.3.15 is the single source of truth.
+description: Unified Care Pocket Heart design system across Android, Web, PC & PWA — Android v1.3.16 is the single source of truth.
 colors:
   primary: "#0F6D7C"
   accent-lagoon: "#158A9C"
@@ -87,7 +87,7 @@ motion:
 
 # VaultMed Unified Design System (v4.0 — Android Base)
 
-**Android `v1.3.15` is the single source of truth** across Native Android, Mobile PWA, and Desktop Web. Warm, calm, multi-generational medical vault — zero security-agency coldness, zero purple/lavender default tints.
+**Android `v1.3.16` is the single source of truth** across Native Android, Mobile PWA, and Desktop Web. Warm, calm, multi-generational medical vault — zero security-agency coldness, zero purple/lavender default tints.
 
 ## Core Vocabulary (3 Clear Concepts)
 - **Health Profile** *(Patient)* — Whose medical record is this? (Works with or without an email.)

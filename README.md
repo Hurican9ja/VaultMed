@@ -7,7 +7,7 @@
 **Your family's medical records, prescriptions, and lab trends — organized, private, and ready offline for $0/month.**
 
 <p>
-  <img src="https://img.shields.io/badge/Android-v1.3.15-0C6170?style=flat-square&logo=android&logoColor=white" alt="Android v1.3.15" />
+  <img src="https://img.shields.io/badge/Android-v1.3.16-0C6170?style=flat-square&logo=android&logoColor=white" alt="Android v1.3.16" />
   <img src="https://img.shields.io/badge/Cost-$0%2Fmonth-15803d?style=flat-square" alt="$0/month" />
   <img src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb" alt="React 19" />
   <img src="https://img.shields.io/badge/Supabase-Postgres_%2B_RLS-3ecf8e?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
