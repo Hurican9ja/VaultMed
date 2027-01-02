@@ -104,6 +104,7 @@ export function App() {
                             <Route path="/profiles/:userId" element={<ProfilePage />} />
                             <Route path="/files" element={<FilesExplorerPage />} />
                             <Route path="/stats" element={<StatsPage />} />
+                            <Route path="/stats/:memberId" element={<StatsPage />} />
                             <Route path="/chat" element={<ChatHubPage />} />
                             <Route path="/trash" element={<TrashPage />} />
                             <Route path="/help" element={<HelpPage />} />

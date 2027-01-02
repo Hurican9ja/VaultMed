@@ -95,7 +95,7 @@ export async function fetchMyUploadModeState(userId: string): Promise<MyUploadMo
   }
 
   return {
-    mode: (row?.default_visibility as DocVisibility) || 'public',
+    mode: (row?.default_visibility as DocVisibility) || 'private',
     personalSpaceId,
     spaceMembers,
     uploadCount: countRes.count ?? 0,

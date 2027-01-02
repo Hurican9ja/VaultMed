@@ -1,67 +1,84 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
-  Activity,
   ArrowDown,
-  ArrowLeftRight,
+  ArrowLeft,
   ArrowUp,
   BarChart3,
-  CheckCircle2,
-  Droplets,
-  Eye,
+  ChevronRight,
   FileText,
-  HeartPulse,
-  Loader2,
+  FlaskConical,
   Minus,
-  Moon,
-  Pill,
-  PlusCircle,
-  Sparkles,
-  Sun,
-  Sunset,
-  TrendingUp,
+  Search,
+  Upload,
+  X,
 } from 'lucide-react';
 import { LabFlagIcon } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
 import { useVaultCache } from '../context/VaultCacheContext';
-import {
-  AI_SETTINGS_CHANGE_EVENT,
-  getAiSettings,
-  isAiExtractorConfigured,
-} from '../lib/aiSettings';
-import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
-import { EASE_OUT, FADE_SLIDE_UP, SPRING_SNAPPY, SPRING_TAB, STAGGER_ITEM, STAGGER_LIST } from '../lib/motion';
+import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
+import { EASE_OUT, SPRING_SNAPPY, STAGGER_ITEM, STAGGER_LIST } from '../lib/motion';
+import { fetchAccountProfiles, getProfileDisplayName } from '../lib/profiles';
 import { extractLabTrends, type LabTrendSeries } from '../lib/queryEngine';
 import { formatDocDate } from '../lib/search';
-import {
-  compareTwoLabDocs,
-  computeLabStatusSummary,
-  computeMonthlyActivity,
-  computeOrganCounts,
-  matchTrendsForQuery,
-  parseRefRange,
-  type OrganBucket,
-} from '../lib/stats';
-import { askVaultAi } from '../lib/vaultQa';
+import { computeLabStatusSummary, parseRefRange } from '../lib/stats';
 
-const ORGAN_ICONS: Record<OrganBucket['id'], typeof Activity> = {
-  sugar: Droplets,
-  heart: HeartPulse,
-  kidney: Activity,
-  thyroid: TrendingUp,
-  eyes: Eye,
-  vitamins: Pill,
-};
+type TimeRange = 'all' | '1y' | '6m';
+type TrendFilter = 'all' | 'check' | 'normal';
 
-function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
-  const [selectedIdx, setSelectedIdx] = useState(series.points.length - 1);
+function buildSmoothSvgPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  let d = `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = pts[i]!;
+    const p1 = pts[i + 1]!;
+    const mx = (p0.x + p1.x) / 2;
+    d += ` C ${mx.toFixed(1)} ${p0.y.toFixed(1)}, ${mx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function formatDelta(val: number): string {
+  if (!Number.isFinite(val)) return '0';
+  const rounded = Math.round(val * 100) / 100;
+  return rounded > 0 ? `+${rounded}` : `${rounded}`;
+}
+
+function MiniLabSparkline({ values, endpointColor }: { values: number[]; endpointColor: string }) {
+  if (values.length < 2) return null;
+  const w = 64;
+  const h = 24;
+  const pad = 4;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => ({
+    x: pad + (i / (values.length - 1)) * (w - pad * 2),
+    y: pad + (1 - (v - min) / span) * (h - pad * 2),
+  }));
+  const d = buildSmoothSvgPath(pts);
+  const last = pts[pts.length - 1]!;
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0 overflow-visible" aria-hidden="true">
+      <path d={d} fill="none" stroke="var(--vm-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last.x} cy={last.y} r="5" fill={endpointColor} opacity="0.22" />
+      <circle cx={last.x} cy={last.y} r="2.8" fill={endpointColor} />
+    </svg>
+  );
+}
+
+function SmoothLabTrendCard({ series }: { series: LabTrendSeries }) {
+  const points = series.points;
+  const [selectedIdx, setSelectedIdx] = useState(Math.max(0, points.length - 1));
 
   useEffect(() => {
-    setSelectedIdx(series.points.length - 1);
-  }, [series.testKey, series.points.length]);
+    setSelectedIdx(Math.max(0, points.length - 1));
+  }, [series.testKey, points.length]);
 
-  const points = series.points;
-  const activePoint = points[Math.min(selectedIdx, points.length - 1)]!;
+  const safeIdx = Math.min(selectedIdx, Math.max(0, points.length - 1));
+  const activePoint = points[safeIdx]!;
   const latestRef = [...points].reverse().find((p) => p.refRange)?.refRange ?? null;
   const parsedRef = parseRefRange(latestRef);
 
@@ -71,53 +88,53 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
 
   const rawMin = Math.min(...values);
   const rawMax = Math.max(...values);
-  const pad = Math.max((rawMax - rawMin) * 0.18, 0.5);
-  const minVal = rawMin - pad;
-  const maxVal = rawMax + pad;
+  const padVal = Math.max((rawMax - rawMin) * 0.18, 0.5);
+  const minVal = rawMin - padVal;
+  const maxVal = rawMax + padVal;
   const span = maxVal - minVal || 1;
 
-  const width = 320;
-  const height = 112;
-  const px = 20;
-  const py = 14;
-  const innerW = width - px * 2;
+  const width = 360;
+  const height = 136;
+  const px = 42;
+  const pe = 18;
+  const py = 18;
+  const innerW = width - px - pe;
   const innerH = height - py * 2;
 
   const toX = (i: number) =>
-    points.length === 1 ? width / 2 : px + (i / (points.length - 1)) * innerW;
+    points.length === 1 ? px + innerW / 2 : px + (i / (points.length - 1)) * innerW;
   const toY = (v: number) => py + (1 - (v - minVal) / span) * innerH;
 
-  const linePath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(p.valueNum).toFixed(1)}`)
-    .join(' ');
-
+  const screenPts = points.map((p, i) => ({ x: toX(i), y: toY(p.valueNum) }));
+  const linePath = buildSmoothSvgPath(screenPts);
   const areaPath =
-    points.length > 1
-      ? `${linePath} L ${toX(points.length - 1).toFixed(1)} ${(height - py).toFixed(1)} L ${toX(0).toFixed(1)} ${(height - py).toFixed(1)} Z`
+    screenPts.length > 1
+      ? `${linePath} L ${screenPts[screenPts.length - 1]!.x.toFixed(1)} ${(height - py).toFixed(1)} L ${screenPts[0]!.x.toFixed(1)} ${(height - py).toFixed(1)} Z`
       : '';
 
-  const bandY1 =
-    parsedRef?.high !== null && parsedRef?.high !== undefined ? toY(parsedRef.high) : py;
-  const bandY2 =
-    parsedRef?.low !== null && parsedRef?.low !== undefined ? toY(parsedRef.low) : height - py;
+  const bandY1 = parsedRef?.high !== null && parsedRef?.high !== undefined ? toY(parsedRef.high) : py;
+  const bandY2 = parsedRef?.low !== null && parsedRef?.low !== undefined ? toY(parsedRef.low) : height - py;
   const bandTop = Math.max(py, Math.min(bandY1, bandY2));
-  const bandHeight = Math.max(0, Math.min(height - py, Math.max(bandY1, bandY2)) - bandTop);
+  const bandBottom = Math.min(height - py, Math.max(bandY1, bandY2));
+  const bandHeight = Math.max(0, bandBottom - bandTop);
 
-  const firstVal = points[0]?.valueNum ?? 0;
-  const lastVal = points[points.length - 1]?.valueNum ?? 0;
-  const delta = Number((lastVal - firstVal).toFixed(2));
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  const delta = Number((last.valueNum - first.valueNum).toFixed(2));
+
+  const gradId = `lab-area-${series.testKey.replace(/[^a-z0-9]/gi, '')}`;
 
   return (
     <motion.div
       variants={STAGGER_ITEM}
-      className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-4 space-y-3"
+      className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-4 sm:p-5 space-y-3"
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs font-semibold text-[var(--vm-text-muted)] truncate">
+          <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
             {series.testLabel}
           </div>
-          <div className="flex items-baseline gap-2 mt-0.5">
+          <div className="flex items-baseline gap-2 mt-1">
             <span className="text-2xl font-bold text-[var(--vm-text)] tabular-nums leading-none">
               {activePoint.valueRaw}
             </span>
@@ -128,29 +145,37 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
             )}
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1 shrink-0">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text-secondary)] tabular-nums">
-            {delta > 0 ? (
-              <ArrowUp className="w-3 h-3 text-[var(--vm-rose-fg)]" aria-hidden="true" />
-            ) : delta < 0 ? (
-              <ArrowDown className="w-3 h-3 text-[var(--vm-emerald-fg)]" aria-hidden="true" />
-            ) : (
-              <Minus className="w-3 h-3" aria-hidden="true" />
-            )}
-            {delta > 0 ? `+${delta}` : `${delta}`}
-          </span>
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
           <LabFlagIcon flag={activePoint.flag} />
+          {points.length > 1 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text-secondary)] tabular-nums">
+              {delta > 0 ? (
+                <ArrowUp className="w-3 h-3 text-[var(--vm-rose-fg)]" aria-hidden="true" />
+              ) : delta < 0 ? (
+                <ArrowDown className="w-3 h-3 text-[var(--vm-emerald-fg)]" aria-hidden="true" />
+              ) : (
+                <Minus className="w-3 h-3" aria-hidden="true" />
+              )}
+              {formatDelta(delta)} overall
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Animated SVG Chart with Soft Normal Range Band */}
-      <div className="rounded-xl bg-[var(--vm-canvas)] border border-[var(--vm-border)] p-2">
+      <div className="rounded-xl bg-[var(--vm-canvas)] border border-[var(--vm-border)] px-2 py-2.5">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="w-full h-auto overflow-visible"
           role="img"
-          aria-label={`${series.testLabel} trend chart`}
+          aria-label={`${series.testLabel} trend chart from ${formatDocDate(first.date)} to ${formatDocDate(last.date)}`}
         >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--vm-accent)" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="var(--vm-accent)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
           {parsedRef && bandHeight > 4 && (
             <>
               <rect
@@ -158,30 +183,59 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
                 y={bandTop}
                 width={innerW + 12}
                 height={bandHeight}
-                rx={6}
+                rx={8}
                 fill="var(--vm-emerald-bg)"
-                opacity="0.9"
-              />
-              <text
-                x={px}
-                y={Math.min(height - py - 3, bandTop + bandHeight - 4)}
-                fontSize="12"
-                fill="var(--vm-emerald-fg)"
                 opacity="0.85"
-              >
-                Normal {latestRef}
-              </text>
+              />
+              <line
+                x1={px - 6}
+                x2={px + innerW + 6}
+                y1={bandTop}
+                y2={bandTop}
+                stroke="var(--vm-emerald-fg)"
+                strokeOpacity="0.28"
+                strokeDasharray="4 4"
+              />
+              <line
+                x1={px - 6}
+                x2={px + innerW + 6}
+                y1={bandBottom}
+                y2={bandBottom}
+                stroke="var(--vm-emerald-fg)"
+                strokeOpacity="0.28"
+                strokeDasharray="4 4"
+              />
+              {parsedRef.high !== null && (
+                <text x={px - 10} y={bandTop + 4} textAnchor="end" fontSize="11" fill="var(--vm-text-muted)" className="tabular-nums">
+                  {parsedRef.high}
+                </text>
+              )}
+              {parsedRef.low !== null && bandHeight > 18 && (
+                <text x={px - 10} y={bandBottom + 4} textAnchor="end" fontSize="11" fill="var(--vm-text-muted)" className="tabular-nums">
+                  {parsedRef.low}
+                </text>
+              )}
             </>
+          )}
+
+          {points.length === 1 && (
+            <line
+              x1={px}
+              x2={px + innerW}
+              y1={screenPts[0]!.y}
+              y2={screenPts[0]!.y}
+              stroke="var(--vm-border)"
+              strokeDasharray="4 4"
+            />
           )}
 
           {areaPath && (
             <motion.path
               d={areaPath}
-              fill="var(--vm-accent-soft)"
-              opacity="0.65"
+              fill={`url(#${gradId})`}
               initial={{ opacity: 0 }}
-              animate={{ opacity: 0.65 }}
-              transition={{ duration: 0.5, ease: EASE_OUT }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.45, ease: EASE_OUT }}
             />
           )}
 
@@ -190,25 +244,24 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
               d={linePath}
               fill="none"
               stroke="var(--vm-accent)"
-              strokeWidth="3"
+              strokeWidth="2.8"
               strokeLinecap="round"
               strokeLinejoin="round"
               initial={{ pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.8, ease: EASE_OUT }}
+              transition={{ duration: 0.72, ease: EASE_OUT }}
             />
           )}
 
           {points.map((pt, i) => {
-            const cx = toX(i);
-            const cy = toY(pt.valueNum);
-            const isActive = i === selectedIdx;
+            const { x: cx, y: cy } = screenPts[i]!;
+            const isActive = i === safeIdx;
             const fill =
               pt.flag === 'high'
                 ? 'var(--vm-rose-fg)'
                 : pt.flag === 'low'
                   ? 'var(--vm-amber-fg)'
-                  : 'var(--vm-accent)';
+                  : 'var(--vm-emerald-fg)';
             return (
               <g
                 key={`${pt.docId}-${i}`}
@@ -216,14 +269,14 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
                 onMouseEnter={() => setSelectedIdx(i)}
                 className="cursor-pointer"
               >
-                <circle cx={cx} cy={cy} r="14" fill="transparent" />
+                <circle cx={cx} cy={cy} r="15" fill="transparent" />
                 {isActive && (
                   <motion.circle
                     cx={cx}
                     cy={cy}
-                    r="10"
+                    r="11"
                     fill={fill}
-                    opacity="0.2"
+                    opacity="0.22"
                     initial={{ scale: 0.6 }}
                     animate={{ scale: 1 }}
                     transition={SPRING_SNAPPY}
@@ -232,10 +285,10 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isActive ? 5.5 : 4}
-                  fill={fill}
+                  r={isActive ? 5.6 : 4}
+                  fill={isActive ? fill : 'var(--vm-accent)'}
                   stroke="var(--vm-surface)"
-                  strokeWidth="2"
+                  strokeWidth="2.2"
                 />
               </g>
             );
@@ -243,11 +296,12 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
         </svg>
       </div>
 
-      {/* Selected Point Details + Source Link */}
+      {/* Oldest -> Latest range & clickable source */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--vm-text-muted)]">
         <span className="tabular-nums">
-          {formatDocDate(activePoint.date)}
-          {points.length > 1 ? ` · Point ${selectedIdx + 1}/${points.length}` : ''}
+          {points.length > 1
+            ? `${first.valueRaw} (${formatDocDate(first.date)}) → ${last.valueRaw} (${formatDocDate(last.date)})`
+            : `${formatDocDate(activePoint.date)}${latestRef ? ` · Normal ${latestRef}` : ''}`}
         </span>
         <Link
           to={`/documents/${activePoint.docId}`}
@@ -261,603 +315,535 @@ function AnimatedTrendChart({ series }: { series: LabTrendSeries }) {
   );
 }
 
+function LabDonut({
+  normal,
+  low,
+  high,
+  total,
+}: {
+  normal: number;
+  low: number;
+  high: number;
+  total: number;
+}) {
+  const size = 112;
+  const stroke = 11;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const denom = Math.max(1, normal + low + high);
+  const segs = [
+    { count: normal, color: 'var(--vm-emerald-fg)' },
+    { count: low, color: 'var(--vm-amber-fg)' },
+    { count: high, color: 'var(--vm-rose-fg)' },
+  ];
+  let offset = 0;
+
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--vm-subtle)" strokeWidth={stroke} />
+        {segs.map((seg, i) => {
+          if (seg.count <= 0) return null;
+          const len = (seg.count / denom) * c;
+          const dashOffset = -offset;
+          offset += len;
+          return (
+            <motion.circle
+              key={i}
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={`${Math.max(2, len - 3)} ${c}`}
+              strokeDashoffset={dashOffset}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.45, delay: i * 0.08 }}
+            />
+          );
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-xl font-bold text-[var(--vm-text)] tabular-nums leading-none">{total}</span>
+        <span className="text-xs text-[var(--vm-text-muted)] mt-0.5">{total === 1 ? 'test' : 'tests'}</span>
+      </div>
+    </div>
+  );
+}
+
 export function StatsPage() {
-  const { members, medicines, recentDocs, isOffline } = useVaultCache();
-  const [selectedMemberId, setSelectedMemberId] = useState<string>('all');
+  const { memberId } = useParams<{ memberId?: string }>();
+  const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
+  const { members, recentDocs, loadingMembers } = useVaultCache();
 
-  // Side-by-side comparison state
-  const [compareOldId, setCompareOldId] = useState<string>('');
-  const [compareNewId, setCompareNewId] = useState<string>('');
-
-  // Grounded AI visual creator
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiText, setAiText] = useState<string | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiCharts, setAiCharts] = useState<LabTrendSeries[] | null>(null);
-  const [aiReady, setAiReady] = useState<boolean>(() => isAiExtractorConfigured(getAiSettings()));
+  const [searchQuery, setSearchQuery] = useState('');
+  const [range, setRange] = useState<TimeRange>('all');
+  const [trendFilter, setTrendFilter] = useState<TrendFilter>('all');
+  const [creatorNames, setCreatorNames] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const sync = () => setAiReady(isAiExtractorConfigured(getAiSettings()));
-    window.addEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
-    return () => window.removeEventListener(AI_SETTINGS_CHANGE_EVENT, sync);
+    void fetchAccountProfiles()
+      .then(({ profiles }) => {
+        const map: Record<string, string> = {};
+        for (const p of profiles) {
+          if (p.user_id) map[p.user_id] = getProfileDisplayName(p);
+        }
+        setCreatorNames(map);
+      })
+      .catch(() => undefined);
   }, []);
 
   const activeDocs = useMemo(() => recentDocs.filter((d) => !d.deleted_at), [recentDocs]);
 
-  const scopedDocs = useMemo(
-    () =>
-      selectedMemberId === 'all'
-        ? activeDocs
-        : activeDocs.filter((d) => d.member_id === selectedMemberId),
-    [activeDocs, selectedMemberId],
-  );
+  // Show only profiles the signed-in user has a real stake in (admins see all)
+  const visibleProfiles = useMemo(() => {
+    if (isAdmin) return members;
+    const docsMemberIds = new Set(activeDocs.map((d) => d.member_id));
+    return members.filter(
+      (m) =>
+        (m.linked_user_id && m.linked_user_id === user?.id) ||
+        (m.created_by && m.created_by === user?.id) ||
+        docsMemberIds.has(m.id),
+    );
+  }, [members, activeDocs, isAdmin, user?.id]);
 
-  const scopedMeds = useMemo(
-    () =>
-      (selectedMemberId === 'all'
-        ? medicines
-        : medicines.filter((m) => m.member_id === selectedMemberId)
-      ).filter((m) => m.active),
-    [medicines, selectedMemberId],
-  );
-
-  const statusSummary = useMemo(() => computeLabStatusSummary(scopedDocs), [scopedDocs]);
-  const trends = useMemo(() => extractLabTrends(scopedDocs), [scopedDocs]);
-  const monthly = useMemo(() => computeMonthlyActivity(scopedDocs, 10), [scopedDocs]);
-  const maxMonthCount = useMemo(() => Math.max(1, ...monthly.map((m) => m.count)), [monthly]);
-  const organs = useMemo(() => computeOrganCounts(scopedDocs, scopedMeds), [scopedDocs, scopedMeds]);
-
-  const labDocsWithValues = useMemo(
-    () =>
-      scopedDocs
-        .filter((d) => (d.lab_values?.length ?? 0) > 0)
-        .sort((a, b) => (b.doc_date ?? b.created_at).localeCompare(a.doc_date ?? a.created_at)),
-    [scopedDocs],
-  );
-
-  useEffect(() => {
-    if (labDocsWithValues.length >= 2) {
-      setCompareNewId(labDocsWithValues[0]!.id);
-      setCompareOldId(labDocsWithValues[1]!.id);
-    } else {
-      setCompareNewId('');
-      setCompareOldId('');
-    }
-  }, [selectedMemberId, labDocsWithValues.length]);
-
-  const diffRows = useMemo(() => {
-    const older = labDocsWithValues.find((d) => d.id === compareOldId);
-    const newer = labDocsWithValues.find((d) => d.id === compareNewId);
-    if (!older || !newer || older.id === newer.id) return [];
-    return compareTwoLabDocs(older, newer);
-  }, [labDocsWithValues, compareOldId, compareNewId]);
-
-  const inRangePct =
-    statusSummary.total > 0
-      ? Math.round((statusSummary.normal / statusSummary.total) * 100)
-      : null;
-
-  const medSlots = useMemo(
-    () => [
-      { id: 'morning', label: 'Morning', icon: Sun, count: scopedMeds.filter((m) => m.timing.includes('morning')).length },
-      { id: 'afternoon', label: 'Afternoon', icon: Sunset, count: scopedMeds.filter((m) => m.timing.includes('afternoon')).length },
-      { id: 'night', label: 'Night', icon: Moon, count: scopedMeds.filter((m) => m.timing.includes('night')).length },
-    ],
-    [scopedMeds],
-  );
-  const maxSlot = Math.max(1, ...medSlots.map((s) => s.count));
-
-  const handleGenerateAiVisual = async (e: FormEvent) => {
-    e.preventDefault();
-    const q = aiPrompt.trim();
-    if (!q || aiBusy) return;
-    setAiBusy(true);
-    setAiError(null);
-    setAiText(null);
-    const matched = matchTrendsForQuery(q, scopedDocs);
-    setAiCharts(matched);
-
-    try {
-      if (!isOffline && aiReady) {
-        const res = await askVaultAi(
-          `Briefly summarize what the saved lab trends show for: "${q}". Keep it plain, friendly, and 1-2 sentences.`,
-          {
-            members:
-              selectedMemberId === 'all'
-                ? members
-                : members.filter((m) => m.id === selectedMemberId),
-            documents: scopedDocs.slice(0, 40),
-            medicines: scopedMeds,
-          },
+  // Compute lab summary per profile for the picker
+  const profileRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return visibleProfiles
+      .map((member) => {
+        const memberDocs = activeDocs.filter((d) => d.member_id === member.id);
+        const labDocs = memberDocs.filter((d) => (d.lab_values?.length ?? 0) > 0);
+        const summary = computeLabStatusSummary(labDocs);
+        const latestLabDate = labDocs
+          .map((d) => d.doc_date ?? d.created_at.slice(0, 10))
+          .sort()
+          .pop() ?? null;
+        const badge =
+          member.linked_user_id && member.linked_user_id === user?.id
+            ? 'You'
+            : member.linked_user_id
+              ? 'Claimed'
+              : member.created_by && creatorNames[member.created_by]
+                ? `Managed by ${creatorNames[member.created_by]}`
+                : member.created_by === user?.id
+                  ? 'Managed by you'
+                  : 'Managed';
+        return {
+          member,
+          badge,
+          testCount: summary.total,
+          flaggedCount: summary.high + summary.low,
+          latestLabDate,
+        };
+      })
+      .filter((row) => {
+        if (!q) return true;
+        return (
+          row.member.full_name.toLowerCase().includes(q) ||
+          row.badge.toLowerCase().includes(q) ||
+          (row.member.conditions ?? []).some((c) => c.toLowerCase().includes(q))
         );
-        setAiText(res.answer);
-      } else {
-        setAiText(
-          matched.length > 0
-            ? `Showing ${matched.length} saved lab ${matched.length === 1 ? 'trend' : 'trends'} matching your request (calculated directly from your uploaded reports).`
-            : 'No numeric lab trends matched that topic yet.',
-        );
-      }
-    } catch (err) {
-      setAiError(toFriendlyErrorMessage(err, 'Could not add AI summary, showing your real charts below.'));
-    } finally {
-      setAiBusy(false);
-    }
-  };
+      })
+      .sort((a, b) => b.testCount - a.testCount || a.member.full_name.localeCompare(b.member.full_name));
+  }, [visibleProfiles, activeDocs, searchQuery, user?.id, creatorNames]);
 
-  // Animated Donut Geometry
-  const r = 42;
-  const circ = 2 * Math.PI * r;
-  const total = Math.max(1, statusSummary.total);
-  const normalArc = (statusSummary.normal / total) * circ;
-  const highArc = (statusSummary.high / total) * circ;
-  const lowArc = (statusSummary.low / total) * circ;
+  const selectedMember = useMemo(
+    () => (memberId ? members.find((m) => m.id === memberId) ?? null : null),
+    [members, memberId],
+  );
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-0.5">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--vm-text)] inline-flex items-center gap-2">
-            <BarChart3 className="w-7 h-7 text-[var(--vm-accent-text)]" aria-hidden="true" />
-            Health Stats
+  // Scoped lab docs for selected profile
+  const scopedLabDocs = useMemo(() => {
+    if (!selectedMember) return [];
+    const cutoff =
+      range === 'all'
+        ? null
+        : new Date(Date.now() - (range === '1y' ? 365 : 183) * 86400_000).toISOString().slice(0, 10);
+    return activeDocs.filter((d) => {
+      if (d.member_id !== selectedMember.id) return false;
+      if ((d.lab_values?.length ?? 0) === 0) return false;
+      const dt = d.doc_date ?? d.created_at.slice(0, 10);
+      return !cutoff || dt >= cutoff;
+    });
+  }, [activeDocs, selectedMember, range]);
+
+  const summary = useMemo(() => computeLabStatusSummary(scopedLabDocs), [scopedLabDocs]);
+  const trends = useMemo(() => extractLabTrends(scopedLabDocs), [scopedLabDocs]);
+
+  const flaggedCount = summary.high + summary.low;
+  const knownCount = summary.normal + flaggedCount;
+  const inRangePct = knownCount > 0 ? Math.round((summary.normal / knownCount) * 100) : null;
+
+  const changedSeries = useMemo(() => trends.filter((t) => t.points.length >= 2), [trends]);
+
+  const filteredTrends = useMemo(() => {
+    if (trendFilter === 'all') return trends;
+    return trends.filter((t) => {
+      const latestFlag = t.points[t.points.length - 1]?.flag;
+      return trendFilter === 'check' ? latestFlag === 'high' || latestFlag === 'low' : latestFlag === 'normal';
+    });
+  }, [trends, trendFilter]);
+
+  // ── Step 1: Searchable Profile Picker (ALWAYS shown at /stats) ──────────────
+  if (!memberId) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-5">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--vm-text)] tracking-tight">
+            Lab Stats
           </h1>
-          <p className="text-xs sm:text-sm text-[var(--vm-text-muted)]">
-            Visual trends, normal-range graphs, and report comparisons pulled straight from your saved files.
+          <p className="text-sm text-[var(--vm-text-muted)]">
+            Choose a profile to view their blood tests, lab values, and changes over time.
           </p>
         </div>
-        <Link
-          to="/upload"
-          className="min-h-10 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-        >
-          <PlusCircle className="w-4 h-4" aria-hidden="true" /> Add Report
-        </Link>
-      </header>
 
-      {/* Member Filter Strip with Sliding Pill */}
-      {members.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-          {[{ id: 'all', full_name: 'All Family' }, ...members].map((m) => {
-            const active = selectedMemberId === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  setSelectedMemberId(m.id);
-                  setAiCharts(null);
-                  setAiText(null);
-                }}
-                className={`relative shrink-0 min-h-10 px-4 rounded-full border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                  active
-                    ? 'text-[var(--vm-on-accent)] border-transparent'
-                    : 'bg-[var(--vm-surface)] text-[var(--vm-text-secondary)] border-[var(--vm-border)] hover:border-[var(--vm-accent-border)]'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="stats-member-pill"
-                    transition={SPRING_TAB}
-                    className="absolute inset-0 rounded-full bg-[var(--vm-accent)] -z-0"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10">{m.full_name}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Grounded "Ask AI to Visualize" Box */}
-      <section className="rounded-3xl border border-[var(--vm-accent-border)] bg-[var(--vm-accent-soft)] p-4 sm:p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-[var(--vm-accent-fg)]">
-          <Sparkles className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
-          <span>Ask AI to Build a Visual</span>
-        </div>
-        <form onSubmit={(e) => void handleGenerateAiVisual(e)} className="flex flex-wrap sm:flex-nowrap gap-2">
-          <input
-            type="text"
-            value={aiPrompt}
-            onChange={(e) => setAiPrompt(e.target.value)}
-            placeholder='Try "sugar trends", "kidney tests", or "vitamins"…'
-            aria-label="Ask AI to visualize saved health stats"
-            className="flex-1 min-w-[200px] min-h-11 rounded-xl border border-[var(--vm-accent-border)] bg-[var(--vm-surface)] px-3.5 text-sm"
+        <label className="relative block">
+          <Search
+            className="w-4 h-4 text-[var(--vm-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
           />
-          <motion.button
-            type="submit"
-            whileTap={{ scale: 0.96 }}
-            disabled={aiBusy || !aiPrompt.trim()}
-            className="min-h-11 px-4 rounded-xl bg-[var(--vm-accent)] hover:bg-[var(--vm-accent-hover)] text-[var(--vm-on-accent)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            {aiBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            Create Chart
-          </motion.button>
-        </form>
-        <p className="text-xs text-[var(--vm-text-muted)]">
-          Every chart is rendered directly from real numbers in your uploaded reports — zero invented data.
-        </p>
-
-        <AnimatePresence initial={false}>
-          {(aiText || aiError || aiCharts) && (
-            <motion.div
-              key="ai-visual-output"
-              initial={FADE_SLIDE_UP.initial}
-              animate={FADE_SLIDE_UP.animate}
-              exit={FADE_SLIDE_UP.exit}
-              className="space-y-3 pt-2"
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search profiles by name or condition…"
+            className="w-full min-h-12 pl-10 pr-10 rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] text-sm text-[var(--vm-text)] placeholder:text-[var(--vm-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--vm-accent)]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear profile search"
+              className="w-8 h-8 rounded-full hover:bg-[var(--vm-subtle)] flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
             >
-              {aiText && (
-                <p className="text-sm text-[var(--vm-text)] leading-relaxed bg-[var(--vm-surface)] border border-[var(--vm-accent-border)] rounded-2xl p-3.5">
-                  {aiText}
-                </p>
-              )}
-              {aiError && <p className="text-xs text-[var(--vm-rose-fg)]">{aiError}</p>}
-              {aiCharts && aiCharts.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {aiCharts.slice(0, 4).map((series) => (
-                    <AnimatedTrendChart key={`ai-${series.testKey}`} series={series} />
+              <X className="w-4 h-4 text-[var(--vm-text-muted)]" />
+            </button>
+          )}
+        </label>
+
+        {loadingMembers && members.length === 0 ? (
+          <div className="py-12 text-center text-sm text-[var(--vm-text-muted)]">Loading profiles…</div>
+        ) : profileRows.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[var(--vm-border)] bg-[var(--vm-surface)] p-8 text-center space-y-2">
+            <FlaskConical className="w-9 h-9 text-[var(--vm-text-muted)] mx-auto opacity-60" />
+            <p className="text-sm font-semibold text-[var(--vm-text)]">
+              {searchQuery ? 'No matching profiles found' : 'No profiles available yet'}
+            </p>
+            <p className="text-xs text-[var(--vm-text-muted)]">
+              {searchQuery
+                ? 'Try a different name or clear the search bar.'
+                : 'Add a profile in Family to start tracking lab reports.'}
+            </p>
+          </div>
+        ) : (
+          <motion.div variants={STAGGER_LIST} initial="hidden" animate="show" className="space-y-2.5">
+            {profileRows.map(({ member, badge, testCount, flaggedCount: flags, latestLabDate }) => (
+              <motion.button
+                key={member.id}
+                type="button"
+                variants={STAGGER_ITEM}
+                onClick={() => navigate(`/stats/${member.id}`)}
+                className="w-full text-left rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:border-[var(--vm-accent-border)] shadow-[var(--vm-card-shadow)] p-4 flex items-center gap-3.5 transition-colors cursor-pointer group"
+              >
+                <span
+                  className={`w-12 h-12 rounded-full border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(member.id)}`}
+                >
+                  {getMemberInitials(member.full_name)}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-base font-semibold text-[var(--vm-text)] truncate group-hover:text-[var(--vm-accent-text)] transition-colors">
+                      {member.full_name}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${
+                        badge === 'You'
+                          ? 'bg-[var(--vm-accent-soft)] text-[var(--vm-accent-text)]'
+                          : 'bg-[var(--vm-subtle)] text-[var(--vm-text-muted)]'
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--vm-text-muted)] tabular-nums">
+                    <span>
+                      {testCount === 0
+                        ? 'No lab readings yet'
+                        : `${testCount} ${testCount === 1 ? 'test' : 'tests'} tracked`}
+                    </span>
+                    {latestLabDate && <span>· Latest {formatDocDate(latestLabDate)}</span>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {flags > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-[var(--vm-rose-bg)] text-[var(--vm-rose-fg)] text-xs font-semibold tabular-nums">
+                      {flags} to check
+                    </span>
+                  )}
+                  <ChevronRight className="w-5 h-5 text-[var(--vm-text-muted)] group-hover:text-[var(--vm-accent)] transition-colors" />
+                </div>
+              </motion.button>
+            ))}
+          </motion.div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Step 2: Individual Profile Lab Stats Screen (/stats/:memberId) ───────────
+  if (!selectedMember) {
+    return (
+      <div className="max-w-3xl mx-auto py-12 text-center space-y-3">
+        <p className="text-sm font-semibold text-[var(--vm-text)]">Profile not found or not accessible.</p>
+        <button
+          type="button"
+          onClick={() => navigate('/stats')}
+          className="min-h-10 px-4 rounded-xl bg-[var(--vm-accent)] text-white text-xs font-semibold cursor-pointer"
+        >
+          Back to Profiles
+        </button>
+      </div>
+    );
+  }
+
+  const totalReadings = trends.reduce((sum, s) => sum + s.points.length, 0);
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Back"
+            className="min-w-10 min-h-10 rounded-full border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 text-[var(--vm-text)]" />
+          </button>
+          <span
+            className={`w-11 h-11 rounded-full border text-sm font-bold flex items-center justify-center shrink-0 ${getMemberAvatarTone(selectedMember.id)}`}
+          >
+            {getMemberInitials(selectedMember.full_name)}
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-[var(--vm-text)] truncate">
+              {selectedMember.full_name}
+            </h1>
+            <p className="text-xs text-[var(--vm-text-muted)] tabular-nums">
+              {trends.length} lab {trends.length === 1 ? 'test' : 'tests'} · {totalReadings}{' '}
+              {totalReadings === 1 ? 'reading' : 'readings'}
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/stats"
+          className="min-h-10 px-3 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-surface)] hover:bg-[var(--vm-subtle)] text-xs font-semibold text-[var(--vm-text-secondary)] inline-flex items-center shrink-0"
+        >
+          All profiles
+        </Link>
+      </div>
+
+      {/* Timeframe selector */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[var(--vm-subtle)] border border-[var(--vm-border)]">
+        {(
+          [
+            { id: 'all', label: 'All time' },
+            { id: '1y', label: '1 Year' },
+            { id: '6m', label: '6 Months' },
+          ] as Array<{ id: TimeRange; label: string }>
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setRange(opt.id)}
+            className={`min-h-10 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              range === opt.id
+                ? 'bg-[var(--vm-surface)] text-[var(--vm-accent-text)] shadow-xs'
+                : 'text-[var(--vm-text-muted)] hover:text-[var(--vm-text)]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {trends.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--vm-border)] bg-[var(--vm-surface)] p-10 text-center space-y-3">
+          <BarChart3 className="w-10 h-10 text-[var(--vm-text-muted)] mx-auto opacity-60" />
+          <p className="text-base font-semibold text-[var(--vm-text)]">No lab values in this period</p>
+          <p className="text-sm text-[var(--vm-text-muted)] max-w-md mx-auto">
+            {range === 'all'
+              ? `Scan or upload a blood test or lab report for ${selectedMember.full_name} to track how results change over time.`
+              : `Try switching to "All time" or upload a newer lab report for ${selectedMember.full_name}.`}
+          </p>
+          <Link
+            to={`/upload?member=${selectedMember.id}`}
+            className="min-h-11 px-5 rounded-xl bg-[var(--vm-accent)] text-white text-sm font-semibold inline-flex items-center gap-2"
+          >
+            <Upload className="w-4 h-4" />
+            Add Lab Report
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* Lab Overview Donut + Proportion Bars */}
+          <div className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 flex flex-col sm:flex-row items-center gap-6">
+            <LabDonut
+              normal={summary.normal}
+              low={summary.low}
+              high={summary.high}
+              total={summary.total}
+            />
+            <div className="flex-1 w-full space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[var(--vm-text)]">Lab Overview</h2>
+                {inRangePct !== null && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--vm-emerald-bg)] text-[var(--vm-emerald-fg)] text-xs font-bold tabular-nums">
+                    {inRangePct}% in range
+                  </span>
+                )}
+              </div>
+              {[
+                { label: 'In range', count: summary.normal, color: 'var(--vm-emerald-fg)' },
+                { label: 'Low', count: summary.low, color: 'var(--vm-amber-fg)' },
+                { label: 'High', count: summary.high, color: 'var(--vm-rose-fg)' },
+              ].map((row) => {
+                const pct = knownCount > 0 ? Math.round((row.count / knownCount) * 100) : 0;
+                return (
+                  <div key={row.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center gap-2 text-[var(--vm-text-secondary)]">
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: row.color }} />
+                        {row.label}
+                      </span>
+                      <span className="font-semibold text-[var(--vm-text)] tabular-nums">
+                        {row.count} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--vm-subtle)] overflow-hidden">
+                      <motion.div
+                        className="h-full rounded-full"
+                        style={{ backgroundColor: row.color }}
+                        initial={{ width: 0 }}
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.5, ease: EASE_OUT }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Changes Over Time (Oldest -> Latest) */}
+          {changedSeries.length > 0 && (
+            <div className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[var(--vm-text)]">Changes Over Time</h2>
+                <span className="text-xs text-[var(--vm-text-muted)]">Oldest → latest</span>
+              </div>
+              <div className="divide-y divide-[var(--vm-border)]">
+                {changedSeries.map((series) => {
+                  const first = series.points[0]!;
+                  const last = series.points[series.points.length - 1]!;
+                  const delta = Number((last.valueNum - first.valueNum).toFixed(2));
+                  const dotColor =
+                    last.flag === 'high'
+                      ? 'var(--vm-rose-fg)'
+                      : last.flag === 'low'
+                        ? 'var(--vm-amber-fg)'
+                        : 'var(--vm-emerald-fg)';
+                  return (
+                    <Link
+                      key={series.testKey}
+                      to={`/documents/${last.docId}`}
+                      className="py-3 flex items-center justify-between gap-3 hover:bg-[var(--vm-subtle)]/60 -mx-2 px-2 rounded-xl transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-[var(--vm-text)] truncate">
+                          {series.testLabel}
+                        </div>
+                        <div className="text-xs text-[var(--vm-text-muted)] tabular-nums">
+                          {first.valueRaw} → {last.valueRaw}
+                          {series.unit ? ` ${series.unit}` : ''} · {formatDocDate(first.date)} to{' '}
+                          {formatDocDate(last.date)}
+                        </div>
+                      </div>
+                      <MiniLabSparkline
+                        values={series.points.map((p) => p.valueNum)}
+                        endpointColor={dotColor}
+                      />
+                      <span
+                        className="px-2.5 py-1 rounded-full text-xs font-bold tabular-nums shrink-0"
+                        style={{
+                          backgroundColor:
+                            last.flag === 'high'
+                              ? 'var(--vm-rose-bg)'
+                              : last.flag === 'low'
+                                ? 'var(--vm-amber-bg)'
+                                : 'var(--vm-emerald-bg)',
+                          color: dotColor,
+                        }}
+                      >
+                        {formatDelta(delta)}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Filterable Trend Cards */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--vm-text-muted)]">
+                All Lab Tests ({filteredTrends.length})
+              </h2>
+              {flaggedCount > 0 && summary.normal > 0 && (
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'check', label: 'To check' },
+                      { id: 'normal', label: 'In range' },
+                    ] as Array<{ id: TrendFilter; label: string }>
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTrendFilter(f.id)}
+                      className={`min-h-8 px-3 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                        trendFilter === f.id
+                          ? 'border-[var(--vm-accent)] bg-[var(--vm-accent)] text-white'
+                          : 'border-[var(--vm-border)] bg-[var(--vm-surface)] text-[var(--vm-text-secondary)]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
                   ))}
                 </div>
               )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </section>
-
-      {/* Top 4 KPI Summary Cards */}
-      <motion.section
-        variants={STAGGER_LIST}
-        initial="hidden"
-        animate="show"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-      >
-        {[
-          { label: 'Saved Reports', value: String(scopedDocs.length), note: 'Total files tracked' },
-          { label: 'Tracked Tests', value: String(statusSummary.total), note: `${trends.length} trend lines` },
-          {
-            label: 'In Normal Range',
-            value: inRangePct !== null ? `${inRangePct}%` : '—',
-            note: statusSummary.total > 0 ? `${statusSummary.normal} of ${statusSummary.total} tests` : 'Add lab reports',
-          },
-          { label: 'Active Medicines', value: String(scopedMeds.length), note: 'Daily routine' },
-        ].map((kpi) => (
-          <motion.div
-            key={kpi.label}
-            variants={STAGGER_ITEM}
-            className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-4 space-y-1"
-          >
-            <div className="text-xs font-medium text-[var(--vm-text-muted)]">{kpi.label}</div>
-            <div className="text-2xl sm:text-3xl font-bold text-[var(--vm-text)] tabular-nums leading-tight">
-              {kpi.value}
             </div>
-            <div className="text-xs text-[var(--vm-text-muted)] tabular-nums">{kpi.note}</div>
-          </motion.div>
-        ))}
-      </motion.section>
 
-      {/* Empty State if no docs at all */}
-      {scopedDocs.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[var(--vm-border-strong)] bg-[var(--vm-surface)] p-8 text-center space-y-3">
-          <BarChart3 className="w-10 h-10 mx-auto text-[var(--vm-text-muted)] opacity-50" />
-          <h2 className="text-base font-bold text-[var(--vm-text)]">No stats yet for this view</h2>
-          <p className="text-xs sm:text-sm text-[var(--vm-text-muted)] max-w-md mx-auto">
-            Upload a lab report or prescription and VaultMed will automatically build trend graphs, range bands, and comparisons here.
-          </p>
+            <motion.div
+              variants={STAGGER_LIST}
+              initial="hidden"
+              animate="show"
+              className="grid grid-cols-1 md:grid-cols-2 gap-4"
+            >
+              {filteredTrends.map((series) => (
+                <SmoothLabTrendCard key={series.testKey} series={series} />
+              ))}
+            </motion.div>
+          </div>
         </div>
-      ) : (
-        <>
-          {/* Row: Donut Snapshot + Monthly Activity Bars */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Animated Lab Status Donut */}
-            <section className="lg:col-span-5 rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-[var(--vm-text)]">Latest Lab Snapshot</h2>
-                <p className="text-xs text-[var(--vm-text-muted)]">
-                  Most recent result for each tracked test
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-6">
-                <div className="relative w-32 h-32 shrink-0">
-                  <svg viewBox="0 0 110 110" className="w-full h-full -rotate-90" role="img" aria-label="Lab status breakdown">
-                    <circle cx="55" cy="55" r={r} fill="none" stroke="var(--vm-subtle)" strokeWidth="14" />
-                    {statusSummary.normal > 0 && (
-                      <motion.circle
-                        cx="55"
-                        cy="55"
-                        r={r}
-                        fill="none"
-                        stroke="var(--vm-emerald-fg)"
-                        strokeWidth="14"
-                        strokeLinecap="round"
-                        strokeDasharray={`${normalArc} ${circ}`}
-                        initial={{ pathLength: 0 }}
-                        animate={{ pathLength: 1 }}
-                        transition={{ duration: 0.75, ease: EASE_OUT }}
-                      />
-                    )}
-                    {statusSummary.high > 0 && (
-                      <motion.circle
-                        cx="55"
-                        cy="55"
-                        r={r}
-                        fill="none"
-                        stroke="var(--vm-rose-fg)"
-                        strokeWidth="14"
-                        strokeDasharray={`${highArc} ${circ}`}
-                        strokeDashoffset={-normalArc}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.5, delay: 0.25 }}
-                      />
-                    )}
-                    {statusSummary.low > 0 && (
-                      <motion.circle
-                        cx="55"
-                        cy="55"
-                        r={r}
-                        fill="none"
-                        stroke="var(--vm-amber-fg)"
-                        strokeWidth="14"
-                        strokeDasharray={`${lowArc} ${circ}`}
-                        strokeDashoffset={-(normalArc + highArc)}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.5, delay: 0.35 }}
-                      />
-                    )}
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-xl font-bold text-[var(--vm-text)] tabular-nums leading-none">
-                      {statusSummary.total}
-                    </span>
-                    <span className="text-xs text-[var(--vm-text-muted)]">tests</span>
-                  </div>
-                </div>
-
-                <ul className="space-y-2 text-xs">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[var(--vm-emerald-fg)] shrink-0" />
-                    <span className="text-[var(--vm-text)] font-semibold">Normal</span>
-                    <span className="text-[var(--vm-text-muted)] tabular-nums">{statusSummary.normal}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ArrowUp className="w-4 h-4 text-[var(--vm-rose-fg)] shrink-0" />
-                    <span className="text-[var(--vm-text)] font-semibold">High</span>
-                    <span className="text-[var(--vm-text-muted)] tabular-nums">{statusSummary.high}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ArrowDown className="w-4 h-4 text-[var(--vm-amber-fg)] shrink-0" />
-                    <span className="text-[var(--vm-text)] font-semibold">Low</span>
-                    <span className="text-[var(--vm-text-muted)] tabular-nums">{statusSummary.low}</span>
-                  </li>
-                </ul>
-              </div>
-            </section>
-
-            {/* Animated Monthly Activity Bar Chart */}
-            <section className="lg:col-span-7 rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-[var(--vm-text)]">Reports &amp; Visits Over Time</h2>
-                <p className="text-xs text-[var(--vm-text-muted)]">
-                  Activity across recent months
-                </p>
-              </div>
-              {monthly.length === 0 ? (
-                <p className="text-xs text-[var(--vm-text-muted)] py-8 text-center">No dated reports yet.</p>
-              ) : (
-                <div className="flex items-end gap-2 sm:gap-3 h-40 pt-4 px-1">
-                  {monthly.map((m, idx) => {
-                    const pct = Math.max(10, Math.round((m.count / maxMonthCount) * 100));
-                    return (
-                      <div key={m.key} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end min-w-0">
-                        <span className="text-xs font-semibold text-[var(--vm-text-secondary)] tabular-nums">
-                          {m.count}
-                        </span>
-                        <motion.div
-                          initial={{ scaleY: 0 }}
-                          animate={{ scaleY: 1 }}
-                          transition={{ duration: 0.45, delay: idx * 0.04, ease: EASE_OUT }}
-                          style={{ height: `${pct}%`, transformOrigin: 'bottom' }}
-                          className="w-full max-w-10 rounded-t-xl bg-[var(--vm-accent)]/85 hover:bg-[var(--vm-accent)] transition-colors"
-                          title={`${m.label}: ${m.count} (${m.labs} labs, ${m.rx} Rx)`}
-                        />
-                        <span className="text-xs text-[var(--vm-text-muted)] truncate">{m.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Biomarker Trend Graphs with Normal Range Band */}
-          {trends.length > 0 && (
-            <section className="space-y-3">
-              <div>
-                <h2 className="text-base font-bold text-[var(--vm-text)]">
-                  Biomarker Trends ({trends.length})
-                </h2>
-                <p className="text-xs text-[var(--vm-text-muted)]">
-                  Tap or hover any dot to inspect that reading and jump straight to the original report.
-                </p>
-              </div>
-              <motion.div
-                variants={STAGGER_LIST}
-                initial="hidden"
-                animate="show"
-                className="grid grid-cols-1 md:grid-cols-2 gap-4"
-              >
-                {trends.map((series) => (
-                  <AnimatedTrendChart key={series.testKey} series={series} />
-                ))}
-              </motion.div>
-            </section>
-          )}
-
-          {/* Side-by-Side Lab Comparison */}
-          {labDocsWithValues.length >= 2 && (
-            <section className="rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-[var(--vm-text)] inline-flex items-center gap-2">
-                    <ArrowLeftRight className="w-4 h-4 text-[var(--vm-accent-text)]" />
-                    Compare Any 2 Lab Reports
-                  </h2>
-                  <p className="text-xs text-[var(--vm-text-muted)]">
-                    Spot what improved, stayed steady, or shifted between visits.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1 text-xs font-medium text-[var(--vm-text-muted)]">
-                  <span>Earlier Report</span>
-                  <select
-                    value={compareOldId}
-                    onChange={(e) => setCompareOldId(e.target.value)}
-                    className="w-full min-h-10 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-canvas)] px-3 text-sm text-[var(--vm-text)]"
-                  >
-                    {labDocsWithValues.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {formatDocDate(d.doc_date)} · {d.member_name} ({d.clinic_name || 'Lab'})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1 text-xs font-medium text-[var(--vm-text-muted)]">
-                  <span>Newer Report</span>
-                  <select
-                    value={compareNewId}
-                    onChange={(e) => setCompareNewId(e.target.value)}
-                    className="w-full min-h-10 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-canvas)] px-3 text-sm text-[var(--vm-text)]"
-                  >
-                    {labDocsWithValues.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {formatDocDate(d.doc_date)} · {d.member_name} ({d.clinic_name || 'Lab'})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {diffRows.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs sm:text-sm min-w-[420px]">
-                    <thead>
-                      <tr className="border-b border-[var(--vm-border)] text-left text-xs text-[var(--vm-text-muted)]">
-                        <th className="py-2 pr-3 font-semibold">Test</th>
-                        <th className="py-2 px-2 font-semibold">Earlier</th>
-                        <th className="py-2 px-2 font-semibold">Newer</th>
-                        <th className="py-2 pl-2 font-semibold text-right">Change</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--vm-border)]">
-                      {diffRows.slice(0, 14).map((row) => (
-                        <tr key={row.key}>
-                          <td className="py-2.5 pr-3 font-medium text-[var(--vm-text)]">{row.label}</td>
-                          <td className="py-2.5 px-2 tabular-nums text-[var(--vm-text-muted)]">
-                            {row.prevValue ?? '—'}
-                          </td>
-                          <td className="py-2.5 px-2 tabular-nums font-semibold text-[var(--vm-text)]">
-                            {row.nextValue ?? '—'} {row.nextValue && row.unit ? row.unit : ''}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right tabular-nums">
-                            {row.direction === 'up' ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-[var(--vm-rose-fg)]">
-                                <ArrowUp className="w-3.5 h-3.5" /> +{row.delta}
-                              </span>
-                            ) : row.direction === 'down' ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-[var(--vm-emerald-fg)]">
-                                <ArrowDown className="w-3.5 h-3.5" /> {row.delta}
-                              </span>
-                            ) : row.direction === 'new' ? (
-                              <span className="px-2 py-0.5 rounded-full bg-[var(--vm-accent-soft)] text-[var(--vm-accent-fg)] text-xs font-semibold">
-                                New
-                              </span>
-                            ) : (
-                              <span className="text-[var(--vm-text-muted)]">Steady</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Bottom Row: Body Systems Quick Map + Daily Med Routine */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <section className="lg:col-span-7 rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 space-y-3">
-              <div>
-                <h2 className="text-base font-bold text-[var(--vm-text)]">Body System Overview</h2>
-                <p className="text-xs text-[var(--vm-text-muted)]">
-                  See how reports and active medicines spread across health areas.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {organs.map((org) => {
-                  const Icon = ORGAN_ICONS[org.id];
-                  return (
-                    <div
-                      key={org.id}
-                      className="rounded-2xl border border-[var(--vm-border)] bg-[var(--vm-canvas)] p-3.5 space-y-1.5"
-                    >
-                      <Icon className="w-4 h-4 text-[var(--vm-accent-text)]" aria-hidden="true" />
-                      <div className="text-xs font-bold text-[var(--vm-text)]">{org.label}</div>
-                      <div className="text-xs text-[var(--vm-text-muted)] tabular-nums">
-                        {org.docCount} docs · {org.medCount} meds
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="lg:col-span-5 rounded-3xl border border-[var(--vm-border)] bg-[var(--vm-surface)] shadow-[var(--vm-card-shadow)] p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-[var(--vm-text)]">Daily Medicine Load</h2>
-                  <p className="text-xs text-[var(--vm-text-muted)]">Active doses by time of day</p>
-                </div>
-                <Link to="/medicines" className="text-xs font-semibold text-[var(--vm-accent-text)] hover:underline">
-                  Manage
-                </Link>
-              </div>
-              <div className="space-y-3">
-                {medSlots.map((slot, i) => {
-                  const Icon = slot.icon;
-                  const pct = Math.round((slot.count / maxSlot) * 100);
-                  return (
-                    <div key={slot.id} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--vm-text)]">
-                          <Icon className="w-3.5 h-3.5 text-[var(--vm-accent-text)]" />
-                          {slot.label}
-                        </span>
-                        <span className="tabular-nums text-[var(--vm-text-muted)]">
-                          {slot.count} {slot.count === 1 ? 'dose' : 'doses'}
-                        </span>
-                      </div>
-                      <div className="h-2.5 rounded-full bg-[var(--vm-subtle)] overflow-hidden">
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: 1 }}
-                          transition={{ duration: 0.5, delay: i * 0.08, ease: EASE_OUT }}
-                          style={{ width: `${slot.count > 0 ? Math.max(12, pct) : 0}%`, transformOrigin: 'left' }}
-                          className="h-full rounded-full bg-[var(--vm-accent)]"
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-        </>
       )}
     </div>
   );

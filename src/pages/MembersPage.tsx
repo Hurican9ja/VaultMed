@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Loader2, Pencil, Pin, Plus, Stethoscope, Trash2, Upload, Users, X } from 'lucide-react';
+import { BarChart3, ChevronRight, GitMerge, Loader2, Pencil, Pin, Plus, Stethoscope, Trash2, Upload, Users, X } from 'lucide-react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { StringTagInput } from '../components/TagInput';
 import { useToast } from '../components/ToastProvider';
@@ -10,6 +10,7 @@ import { DEFAULT_CONDITION_CHIPS } from '../lib/constants';
 import { toFriendlyErrorMessage } from '../lib/friendlyErrors';
 import { getMemberAvatarTone, getMemberInitials } from '../lib/memberColors';
 import { getHomePins, PIN_CHANGE_EVENT, togglePinnedMember } from '../lib/pins';
+import { fetchAccountProfiles, getProfileDisplayName } from '../lib/profiles';
 import { supabase } from '../lib/supabase';
 import { isMissingDeletedAtError } from '../lib/trash';
 import type { Member } from '../lib/types';
@@ -32,7 +33,7 @@ const EMPTY_FORM: MemberFormState = {
 export function MembersPage() {
   const confirm = useConfirm();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const {
     members,
     medicines,
@@ -42,9 +43,14 @@ export function MembersPage() {
     upsertMemberLocal,
     removeMemberLocal,
     refreshMembers,
+    invalidateDocuments,
   } = useVaultCache();
   const formRef = useRef<HTMLFormElement>(null);
   const [docCounts, setDocCounts] = useState<Record<string, number>>({});
+  const [creatorNames, setCreatorNames] = useState<Record<string, string>>({});
+  const [mergeSource, setMergeSource] = useState<Member | null>(null);
+  const [mergeTargetId, setMergeTargetId] = useState<string>('');
+  const [merging, setMerging] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
@@ -78,7 +84,46 @@ export function MembersPage() {
 
   useEffect(() => {
     void loadCounts();
+    void fetchAccountProfiles()
+      .then(({ profiles }) => {
+        const map: Record<string, string> = {};
+        for (const p of profiles) {
+          if (p.user_id) map[p.user_id] = getProfileDisplayName(p);
+        }
+        setCreatorNames(map);
+      })
+      .catch(() => undefined);
   }, []);
+
+  const mergeTargets = useMemo(
+    () => (mergeSource ? members.filter((m) => m.id !== mergeSource.id) : []),
+    [members, mergeSource],
+  );
+
+  const handleMerge = async () => {
+    if (!mergeSource || !mergeTargetId) return;
+    setMerging(true);
+    try {
+      const { data, error: mergeErr } = await supabase.rpc('merge_duplicate_members', {
+        p_source_id: mergeSource.id,
+        p_target_id: mergeTargetId,
+      });
+      if (mergeErr) throw mergeErr;
+      const res = (data ?? {}) as { docs_moved?: number; meds_moved?: number };
+      toast({
+        message: `Merged ${mergeSource.full_name} (${res.docs_moved ?? 0} reports, ${res.meds_moved ?? 0} meds moved).`,
+        tone: 'success',
+      });
+      removeMemberLocal(mergeSource.id);
+      setMergeSource(null);
+      setMergeTargetId('');
+      await Promise.all([refreshMembers(), loadCounts(), invalidateDocuments()]);
+    } catch (err) {
+      toast({ message: toFriendlyErrorMessage(err, 'Could not merge profiles.'), tone: 'error' });
+    } finally {
+      setMerging(false);
+    }
+  };
 
   const openCreate = () => {
     setEditingId(null);
@@ -350,8 +395,12 @@ export function MembersPage() {
                           {member.linked_user_id
                             ? member.linked_user_id === user?.id
                               ? 'You'
-                              : 'Linked'
-                            : 'Managed'}
+                              : 'Claimed'
+                            : member.created_by && creatorNames[member.created_by]
+                              ? `Managed by ${creatorNames[member.created_by]}`
+                              : member.created_by === user?.id
+                                ? 'Managed by you'
+                                : 'Managed'}
                         </span>
                         <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" aria-hidden="true" />
                       </h3>
@@ -438,10 +487,11 @@ export function MembersPage() {
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <Link
-                      to={`/members/${member.id}`}
-                      className="min-h-11 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center"
+                      to={`/stats/${member.id}`}
+                      className="min-h-11 text-xs font-semibold text-teal-700 hover:underline inline-flex items-center gap-1"
                     >
-                      Health Card
+                      <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Lab Stats
                     </Link>
                     <Link
                       to={`/members/${member.id}/visit`}
@@ -450,6 +500,19 @@ export function MembersPage() {
                       <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
                       Show Doctor
                     </Link>
+                    {isAdmin && members.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMergeSource(member);
+                          setMergeTargetId(members.find((m) => m.id !== member.id)?.id ?? '');
+                        }}
+                        className="min-h-11 text-xs font-medium text-slate-600 hover:text-teal-700 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <GitMerge className="w-3.5 h-3.5" aria-hidden="true" />
+                        Merge
+                      </button>
+                    )}
                   </div>
                   <Link
                     to={`/upload?member=${member.id}`}
@@ -462,6 +525,66 @@ export function MembersPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {mergeSource && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Merge duplicate profile"
+        >
+          <div className="bg-[var(--vm-surface)] border border-[var(--vm-border)] rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-[var(--vm-text)]">Merge duplicate profile</h2>
+                <p className="text-xs text-[var(--vm-text-muted)] mt-1">
+                  All reports, labs, and medicines from <strong>{mergeSource.full_name}</strong> will move to the target profile. Nothing is deleted.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMergeSource(null)}
+                className="min-w-9 min-h-9 rounded-lg hover:bg-[var(--vm-subtle)] flex items-center justify-center cursor-pointer"
+                aria-label="Close merge dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-[var(--vm-text-secondary)]">Move everything into</span>
+              <select
+                value={mergeTargetId}
+                onChange={(e) => setMergeTargetId(e.target.value)}
+                className="w-full min-h-11 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-canvas)] px-3 text-sm text-[var(--vm-text)]"
+              >
+                {mergeTargets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.full_name} ({docCounts[m.id] ?? 0} reports)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMergeSource(null)}
+                className="min-h-10 px-4 rounded-xl border border-[var(--vm-border)] text-xs font-semibold text-[var(--vm-text-secondary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={merging || !mergeTargetId}
+                onClick={() => void handleMerge()}
+                className="min-h-10 px-4 rounded-xl bg-[var(--vm-accent)] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {merging && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Merge Profiles
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

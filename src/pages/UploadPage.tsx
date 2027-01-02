@@ -216,7 +216,7 @@ export function UploadPage() {
   const defaultSpaceId = spaces.find((s) => s.is_default)?.id ?? null;
 
   // 3-Mode Privacy & Space state (Public / Space / Private)
-  const [uploadVisibility, setUploadVisibility] = useState<DocVisibility>('public');
+  const [uploadVisibility, setUploadVisibility] = useState<DocVisibility>('private');
   const [mySpaceState, setMySpaceState] = useState<MyUploadModeState | null>(null);
   const visibilityTouchedRef = useRef(false);
 

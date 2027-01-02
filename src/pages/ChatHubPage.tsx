@@ -7,6 +7,7 @@ import {
   CalendarPlus,
   Camera,
   Check,
+  BarChart3,
   CheckSquare,
   Download,
   FileText,
@@ -669,6 +670,16 @@ export function ChatHubPage() {
                     >
                       <CheckSquare className="w-4 h-4" aria-hidden="true" />
                     </button>
+                  )}
+                  {activeMember && (
+                    <Link
+                      to={`/stats/${activeMember.id}`}
+                      aria-label={`Lab stats for ${activeMember.full_name}`}
+                      title={`Lab stats for ${activeMember.full_name}`}
+                      className="min-w-10 min-h-10 rounded-xl border border-[var(--vm-border)] bg-[var(--vm-subtle)] text-[var(--vm-text-secondary)] hover:bg-[var(--vm-subtle-hover)] flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <BarChart3 className="w-4 h-4" aria-hidden="true" />
+                    </Link>
                   )}
                   {activeMember && (
                     <Link

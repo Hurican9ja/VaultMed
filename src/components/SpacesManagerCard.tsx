@@ -30,8 +30,8 @@ export function SpacesManagerCard() {
 
   const [supported, setSupported] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [activeMode, setActiveMode] = useState<DocVisibility>('public');
-  const [draftMode, setDraftMode] = useState<DocVisibility>('public');
+  const [activeMode, setActiveMode] = useState<DocVisibility>('private');
+  const [draftMode, setDraftMode] = useState<DocVisibility>('private');
   const [hasExistingPersonalSpace, setHasExistingPersonalSpace] = useState(false);
   const [spaceMembers, setSpaceMembers] = useState<string[]>([]);
   const [savedSpaceMembers, setSavedSpaceMembers] = useState<string[]>([]);
