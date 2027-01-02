@@ -106,7 +106,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--vm-canvas)] flex items-center justify-center px-4 pt-16 pb-8 sm:p-6 relative">
+    <main className="min-h-screen bg-[var(--vm-canvas)] flex items-center justify-center px-4 pt-16 pb-8 sm:p-6 relative">
       <button
         ref={themeBtnRef}
         type="button"
@@ -198,6 +198,8 @@ export function LoginPage() {
                   <div className="relative">
                     <User className="w-4 h-4 text-[var(--vm-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      id="auth-fullname"
+                      name="fullName"
                       type="text"
                       autoComplete="name"
                       value={fullName}
@@ -213,6 +215,8 @@ export function LoginPage() {
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[var(--vm-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="auth-email"
+                    name="email"
                     type="email"
                     autoComplete="email"
                     enterKeyHint="send"
@@ -252,6 +256,8 @@ export function LoginPage() {
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-semibold text-[var(--vm-text-secondary)]">6-digit code</span>
                 <input
+                  id="auth-otp"
+                  name="otpCode"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -292,12 +298,12 @@ export function LoginPage() {
           <button
             type="button"
             onClick={() => setShowOrientation(true)}
-            className="text-[var(--vm-accent-text)] font-semibold hover:underline cursor-pointer"
+            className="min-h-11 px-2 text-[var(--vm-accent-text)] font-semibold hover:underline cursor-pointer"
           >
             Tour app
           </button>
         </div>
       </motion.div>
-    </div>
+    </main>
   );
 }

@@ -65,6 +65,7 @@ export function applyThemePreset(preset: ThemePreset): void {
   root.classList.toggle('dark', isDark);
   root.dataset.theme = preset.id;
   root.style.colorScheme = preset.mode;
+  root.style.backgroundColor = preset.background;
 
   const s = root.style;
   s.setProperty('--vm-canvas', preset.background);
