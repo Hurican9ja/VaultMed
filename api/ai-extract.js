@@ -13,12 +13,7 @@
  *  - Sanitizes errors so internal details never leak to clients.
  */
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const DEFAULT_ALLOWED_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-];
+const DEFAULT_ALLOWED_MODELS = [DEFAULT_MODEL];
 const MAX_INLINE_PARTS = 4;
 const MAX_PART_BASE64_CHARS = 8 * 1024 * 1024; // ~6 MB decoded per file
 const MAX_TOTAL_BASE64_CHARS = 16 * 1024 * 1024; // ~12 MB decoded total
@@ -136,6 +131,21 @@ function parseGeminiErrorMessage(bodyText, fallbackStatus) {
   return (msg || fallbackStatus || 'Gemini request failed').slice(0, 140);
 }
 
+function getGeminiKeys() {
+  const keys = [];
+  const add = (raw) => {
+    const clean = String(raw || '').trim();
+    if (clean && !keys.includes(clean)) keys.push(clean);
+  };
+  add(process.env.GEMINI_API_KEY);
+  add(process.env.GEMINI_API_KEY_FALLBACK);
+  add(process.env.GEMINI_API_KEY_2);
+  if (typeof process.env.GEMINI_API_KEYS === 'string') {
+    process.env.GEMINI_API_KEYS.split(',').forEach(add);
+  }
+  return keys;
+}
+
 export default async function handler(req, res) {
   const corsAllowed = applyStrictCors(req, res);
   if (!corsAllowed) {
@@ -146,13 +156,13 @@ export default async function handler(req, res) {
     return res.status(204).end();
   }
 
-  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const geminiKeys = getGeminiKeys();
   const defaultModel = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
   const allowedModels = getAllowedModels(defaultModel);
 
   if (req.method === 'GET') {
     return res.status(200).json({
-      configured: Boolean(geminiKey),
+      configured: geminiKeys.length > 0,
     });
   }
 
@@ -160,7 +170,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  if (!geminiKey) {
+  if (geminiKeys.length === 0) {
     return res.status(503).json({
       error: 'Server AI is not configured yet.',
     });
@@ -292,44 +302,78 @@ export default async function handler(req, res) {
       ? requestedModel
       : defaultModel;
 
-    // 5. Call Google Gemini with server-side key only
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      modelName,
-    )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-
-    const gemRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: prompt }, ...safeInlineParts],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
+    // 5. Call Google Gemini with automatic multi-key failover (429 / 503 / 5xx / network errors)
+    const requestPayload = JSON.stringify({
+      contents: [
+        {
+          parts: [{ text: prompt }, ...safeInlineParts],
         },
-      }),
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+      },
     });
 
-    if (!gemRes.ok) {
-      const bodyText = await gemRes.text().catch(() => '');
-      const detail = parseGeminiErrorMessage(bodyText, gemRes.statusText);
-      const status = gemRes.status === 429 ? 429 : 502;
+    let lastStatus = 502;
+    let lastDetail = 'AI service unavailable.';
+    let succeededText = null;
+
+    for (let i = 0; i < geminiKeys.length; i++) {
+      const apiKey = geminiKeys[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName,
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      try {
+        const gemRes = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestPayload,
+        });
+
+        if (gemRes.ok) {
+          const gemJson = await gemRes.json();
+          const text = gemJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            succeededText = text;
+            break;
+          }
+          lastStatus = 502;
+          lastDetail = 'AI returned an empty response.';
+        } else {
+          const bodyText = await gemRes.text().catch(() => '');
+          lastStatus = gemRes.status;
+          lastDetail = parseGeminiErrorMessage(bodyText, gemRes.statusText);
+          // Fail over to the next key on quota/high-demand/transient errors
+          const retryable = gemRes.status === 429 || gemRes.status >= 500 || gemRes.status === 403;
+          if (retryable && i < geminiKeys.length - 1) {
+            console.warn(`[ai-extract] key #${i + 1} returned HTTP ${gemRes.status}; failing over to next key.`);
+            continue;
+          }
+          break;
+        }
+      } catch (fetchErr) {
+        lastStatus = 502;
+        lastDetail = 'Network error reaching AI service.';
+        if (i < geminiKeys.length - 1) {
+          console.warn(`[ai-extract] key #${i + 1} failed (${fetchErr instanceof Error ? fetchErr.message : 'err'}); failing over.`);
+          continue;
+        }
+      }
+    }
+
+    if (!succeededText) {
+      const status = lastStatus === 429 ? 429 : 502;
       if (status === 429) res.setHeader('Retry-After', '60');
       return res.status(status).json({
-        error: status === 429 ? 'AI quota temporarily busy. Please try again shortly.' : `AI service error: ${detail}`,
+        error: status === 429
+          ? 'AI quota temporarily busy. Please try again shortly.'
+          : `AI service error: ${lastDetail}`,
       });
     }
 
-    const gemJson = await gemRes.json();
-    const text = gemJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) {
-      return res.status(502).json({ error: 'AI returned an empty response.' });
-    }
-
-    return res.status(200).json({ text });
+    return res.status(200).json({ text: succeededText });
   } catch (err) {
     console.error('[ai-extract] unexpected error:', err instanceof Error ? err.message : 'unknown');
     return res.status(500).json({
